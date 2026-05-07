@@ -1,0 +1,4206 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      Conception & réalisation d'un drone de nettoyage de façades et panneaux solaires · Sara
+      Boukhira
+    </title>
+    <meta
+      name="description"
+      content="Mémoire de Master en Aéronautique. Université Djillali Liabès de Sidi Bel-Abbès. Drone multirôle captif pour le nettoyage de façades et l'intervention incendie."
+    />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,300;1,9..144,400;1,9..144,500&family=Inter+Tight:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Lenis smooth scroll -->
+    <script src="https://unpkg.com/@studio-freight/lenis@1.0.42/dist/lenis.min.js"></script>
+    <!-- Anime.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+
+    <style>
+      /* ============================================================
+   RESET + TOKENS
+============================================================ */
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+
+      :root {
+        /* palette */
+        --bg-deep: #0a1428;
+        --bg-mid: #0f1b33;
+        --bg-panel: #162847;
+        --bg-panel-hi: #1e3559;
+        --border: #2a3f66;
+        --border-soft: #1e2d4a;
+
+        --ink: #f4f1e8;
+        --ink-muted: #a8b0c2;
+        --ink-faint: #6b7894;
+
+        --gold: #d4af37;
+        --gold-soft: #e8c770;
+        --gold-deep: #9c7e1f;
+        --red: #c84b4b;
+        --cyan: #5a9cd8;
+
+        /* typography */
+        --font-display: "Fraunces", "Times New Roman", serif;
+        --font-body: "Inter Tight", -apple-system, sans-serif;
+        --font-mono: "JetBrains Mono", "Consolas", monospace;
+
+        /* motion */
+        --ease: cubic-bezier(0.22, 1, 0.36, 1);
+        --ease-soft: cubic-bezier(0.65, 0, 0.35, 1);
+        --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+        --dur-fast: 300ms;
+        --dur: 600ms;
+        --dur-slow: 900ms;
+        --dur-vslow: 1400ms;
+
+        /* layout */
+        --container: 1280px;
+        --gutter: clamp(1.5rem, 4vw, 4rem);
+      }
+
+      html,
+      body {
+        background: var(--bg-deep);
+        color: var(--ink);
+        font-family: var(--font-body);
+        font-weight: 400;
+        font-size: 16px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+        overflow-x: hidden;
+      }
+
+      /* ============================================================
+   GLOBAL ATMOSPHERE
+============================================================ */
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background:
+          radial-gradient(1200px 800px at 80% 0%, rgba(212, 175, 55, 0.05), transparent 70%),
+          radial-gradient(900px 700px at 0% 100%, rgba(90, 156, 216, 0.03), transparent 70%);
+        pointer-events: none;
+        z-index: 1;
+      }
+
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+        pointer-events: none;
+        opacity: 0.5;
+        mix-blend-mode: overlay;
+        z-index: 2;
+      }
+
+      /* ============================================================
+   PROGRESS BAR + NAV
+============================================================ */
+      .progress {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 2px;
+        background: transparent;
+        z-index: 100;
+      }
+      .progress__fill {
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, var(--gold-deep), var(--gold), var(--gold-soft));
+        transition: width 100ms linear;
+      }
+
+      .topnav {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: 1.5rem var(--gutter);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        z-index: 90;
+        pointer-events: none;
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        transition: opacity var(--dur) var(--ease);
+      }
+      /* Hide topnav while hero is in view (its own brand strip is enough) */
+      .topnav.is-hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .topnav__left,
+      .topnav__right {
+        pointer-events: auto;
+      }
+      .topnav__diamond {
+        color: var(--gold);
+        margin-right: 0.6rem;
+      }
+      .topnav__counter {
+        font-variant-numeric: tabular-nums;
+        color: var(--gold);
+        font-weight: 600;
+      }
+      .topnav__section {
+        margin-left: 0.8rem;
+        color: var(--ink-muted);
+        transition: opacity var(--dur-fast) var(--ease);
+      }
+
+      /* ============================================================
+   SECTION SHELL
+============================================================ */
+      section {
+        position: relative;
+        min-height: 100vh;
+        padding: clamp(6rem, 12vh, 10rem) var(--gutter) clamp(4rem, 8vh, 6rem);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        z-index: 5;
+      }
+
+      .container {
+        max-width: var(--container);
+        margin: 0 auto;
+        width: 100%;
+      }
+
+      /* SECTION DIVIDER (between sections) */
+      .divider {
+        height: 1px;
+        background: linear-gradient(90deg, transparent, var(--border-soft), transparent);
+        margin: 0 var(--gutter);
+        position: relative;
+        z-index: 5;
+      }
+      .divider::before {
+        content: "◊";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        background: var(--bg-deep);
+        color: var(--gold);
+        padding: 0 1rem;
+        font-size: 0.9rem;
+      }
+
+      /* ============================================================
+   REVEAL PRIMITIVE
+============================================================ */
+      .reveal {
+        opacity: 0;
+        transform: translateY(40px);
+        transition:
+          opacity var(--dur-slow) var(--ease-out),
+          transform var(--dur-slow) var(--ease-out);
+        will-change: opacity, transform;
+      }
+      .reveal.is-visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      .reveal--slow {
+        transition-duration: var(--dur-vslow);
+      }
+      .reveal--right {
+        transform: translateX(-40px);
+      }
+      .reveal--right.is-visible {
+        transform: translateX(0);
+      }
+      .reveal--left {
+        transform: translateX(40px);
+      }
+      .reveal--left.is-visible {
+        transform: translateX(0);
+      }
+      .reveal--scale {
+        transform: scale(0.96);
+      }
+      .reveal--scale.is-visible {
+        transform: scale(1);
+      }
+
+      .reveal[data-delay="1"] {
+        transition-delay: 100ms;
+      }
+      .reveal[data-delay="2"] {
+        transition-delay: 200ms;
+      }
+      .reveal[data-delay="3"] {
+        transition-delay: 300ms;
+      }
+      .reveal[data-delay="4"] {
+        transition-delay: 400ms;
+      }
+      .reveal[data-delay="5"] {
+        transition-delay: 500ms;
+      }
+      .reveal[data-delay="6"] {
+        transition-delay: 600ms;
+      }
+
+      /* ============================================================
+   TYPOGRAPHY UTILITIES
+============================================================ */
+      .eyebrow {
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+
+      .eyebrow--muted {
+        color: var(--ink-faint);
+      }
+
+      .display-xl {
+        font-family: var(--font-display);
+        font-weight: 400;
+        font-size: clamp(2.6rem, 7vw, 5.8rem);
+        line-height: 1.04;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+      }
+
+      .display-lg {
+        font-family: var(--font-display);
+        font-weight: 400;
+        font-size: clamp(2rem, 5vw, 3.8rem);
+        line-height: 1.1;
+        letter-spacing: -0.015em;
+        color: var(--ink);
+      }
+
+      .display-md {
+        font-family: var(--font-display);
+        font-weight: 500;
+        font-size: clamp(1.4rem, 2.5vw, 2rem);
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+        color: var(--ink);
+      }
+
+      em.gold {
+        color: var(--gold);
+        font-style: italic;
+        font-weight: 400;
+      }
+
+      .lede {
+        font-family: var(--font-display);
+        font-weight: 300;
+        font-style: italic;
+        font-size: clamp(1.05rem, 1.6vw, 1.4rem);
+        line-height: 1.5;
+        color: var(--ink-muted);
+        max-width: 56ch;
+      }
+
+      .body {
+        font-size: 0.98rem;
+        line-height: 1.65;
+        color: var(--ink-muted);
+      }
+
+      .mono {
+        font-family: var(--font-mono);
+      }
+
+      /* ============================================================
+   SECTION 0 · HERO
+============================================================ */
+      #hero {
+        background: var(--bg-deep);
+        min-height: 100vh;
+        padding-top: 0;
+      }
+
+      .hero__topbar {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4px;
+        background: linear-gradient(90deg, var(--gold-deep), var(--gold), var(--gold-soft));
+        z-index: 10;
+      }
+
+      .hero__inner {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 3rem;
+        width: 100%;
+        max-width: var(--container);
+        margin: 0 auto;
+      }
+
+      .hero__brand {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--ink-muted);
+        margin-bottom: 4rem;
+      }
+
+      .hero__eyebrow {
+        margin-bottom: 1.5rem;
+        border-left: 2px solid var(--gold);
+        padding-left: 1rem;
+      }
+
+      .hero__title {
+        margin-bottom: 3rem;
+      }
+
+      .hero__title .line-1,
+      .hero__title .line-2 {
+        display: block;
+        color: var(--ink);
+        font-weight: 400;
+      }
+      .hero__title .line-3 {
+        display: block;
+        color: var(--gold);
+        font-style: italic;
+        font-weight: 400;
+      }
+
+      .hero__divider {
+        width: 60px;
+        height: 1.5px;
+        background: var(--gold);
+        margin: 2.5rem 0 2rem;
+      }
+
+      .hero__meta {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 2rem 4rem;
+        max-width: 600px;
+      }
+
+      .hero__meta-item .l {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        margin-bottom: 0.4rem;
+      }
+      .hero__meta-item .v {
+        font-family: var(--font-display);
+        font-size: 1.15rem;
+        color: var(--ink);
+        font-weight: 400;
+      }
+
+      .hero__scroll {
+        position: absolute;
+        bottom: 2.5rem;
+        left: 50%;
+        transform: translateX(-50%);
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        letter-spacing: 0.3em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.8rem;
+        opacity: 0.7;
+        transition: opacity var(--dur) var(--ease);
+      }
+      .hero__scroll:hover {
+        opacity: 1;
+      }
+      .hero__scroll-line {
+        width: 1px;
+        height: 50px;
+        background: linear-gradient(180deg, var(--gold) 0%, transparent 100%);
+        position: relative;
+        overflow: hidden;
+      }
+      .hero__scroll-line::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 30%;
+        background: linear-gradient(180deg, var(--gold), transparent);
+        animation: scrollDot 2.4s var(--ease) infinite;
+      }
+      @keyframes scrollDot {
+        0% {
+          transform: translateY(-100%);
+          opacity: 0;
+        }
+        20% {
+          opacity: 1;
+        }
+        80% {
+          opacity: 1;
+        }
+        100% {
+          transform: translateY(250%);
+          opacity: 0;
+        }
+      }
+
+      /* ============================================================
+   SECTION HEADER (used in most sections)
+============================================================ */
+      .section-head {
+        margin-bottom: clamp(2.5rem, 5vh, 4rem);
+        max-width: 1100px;
+      }
+
+      .section-head .eyebrow {
+        margin-bottom: 1rem;
+      }
+
+      .section-head .title {
+        font-family: var(--font-display);
+        font-size: clamp(2rem, 4.5vw, 3.4rem);
+        line-height: 1.1;
+        letter-spacing: -0.015em;
+        color: var(--ink);
+        font-weight: 400;
+        margin-bottom: 1.2rem;
+      }
+
+      .section-head .lede {
+        margin-top: 1rem;
+      }
+
+      /* ============================================================
+   GRID PRIMITIVES
+============================================================ */
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1.5rem;
+      }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 1.5rem;
+      }
+      .grid-4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1.2rem;
+      }
+      @media (max-width: 900px) {
+        .grid-3,
+        .grid-4 {
+          grid-template-columns: 1fr;
+        }
+        .grid-2 {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      /* ============================================================
+   CARDS
+============================================================ */
+      .card {
+        position: relative;
+        background: var(--bg-panel);
+        padding: 2rem 1.8rem 2rem 2rem;
+        transition:
+          transform var(--dur) var(--ease),
+          background var(--dur) var(--ease);
+      }
+      .card::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 3px;
+        background: var(--gold);
+        transition: width var(--dur) var(--ease);
+      }
+      .card:hover {
+        transform: translateY(-4px);
+        background: var(--bg-panel-hi);
+      }
+      .card:hover::before {
+        width: 5px;
+      }
+
+      .card .tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.8rem;
+      }
+
+      .card .title {
+        font-family: var(--font-display);
+        font-size: 1.4rem;
+        font-weight: 400;
+        line-height: 1.2;
+        color: var(--ink);
+        margin-bottom: 0.8rem;
+      }
+
+      .card .body {
+        color: var(--ink-muted);
+        font-size: 0.95rem;
+        line-height: 1.55;
+      }
+
+      .card--dark {
+        background: var(--bg-panel-hi);
+      }
+      .card--dark:hover {
+        background: #233f6b;
+      }
+
+      /* Big stat callout */
+      .stat-card {
+        position: relative;
+        background: var(--bg-panel);
+        padding: 2rem 1.8rem;
+        border-top: 3px solid var(--gold);
+        transition:
+          transform var(--dur) var(--ease),
+          background var(--dur) var(--ease);
+      }
+      .stat-card:hover {
+        transform: translateY(-4px);
+        background: var(--bg-panel-hi);
+      }
+      .stat-card.danger {
+        border-top-color: var(--red);
+      }
+      .stat-card.danger .stat-card__label {
+        color: var(--red);
+      }
+      .stat-card.cyan {
+        border-top-color: var(--cyan);
+      }
+      .stat-card.cyan .stat-card__label {
+        color: var(--cyan);
+      }
+
+      .stat-card__label {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.8rem;
+      }
+      .stat-card__figure {
+        font-family: var(--font-display);
+        font-size: clamp(2.4rem, 4vw, 3rem);
+        font-weight: 500;
+        color: var(--ink);
+        line-height: 1.05;
+        margin-bottom: 0.3rem;
+      }
+      .stat-card__unit {
+        font-family: var(--font-display);
+        font-size: 1rem;
+        font-style: italic;
+        color: var(--ink-muted);
+        margin-left: 0.4rem;
+        font-weight: 300;
+      }
+      .stat-card__body {
+        margin-top: 1rem;
+        color: var(--ink-muted);
+        font-size: 0.92rem;
+        line-height: 1.6;
+      }
+
+      /* Context band */
+      .band {
+        background: var(--bg-panel-hi);
+        padding: 1.6rem 2rem;
+        border-left: 3px solid var(--gold);
+        margin-top: 2.5rem;
+      }
+      .band .label {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.7rem;
+      }
+      .band .body {
+        color: var(--ink);
+        font-size: 1rem;
+        line-height: 1.6;
+      }
+
+      /* Closing line under section */
+      .closing {
+        margin-top: 3rem;
+        text-align: center;
+        font-family: var(--font-display);
+        font-style: italic;
+        font-weight: 300;
+        font-size: 1rem;
+        color: var(--gold);
+      }
+      .closing--muted {
+        color: var(--ink-faint);
+      }
+
+      /* ============================================================
+   SECTION 02 · OBSERVATION (3 cards journey)
+============================================================ */
+      .observation {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1.5rem;
+      }
+      @media (max-width: 900px) {
+        .observation {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .obs-card {
+        position: relative;
+        background: var(--bg-panel);
+        padding: 2.2rem 1.8rem;
+        transition:
+          transform var(--dur) var(--ease),
+          background var(--dur) var(--ease);
+      }
+      .obs-card::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 3px;
+        background: var(--ink-faint);
+        transition: width var(--dur) var(--ease);
+      }
+      .obs-card.gold::before {
+        background: var(--gold);
+      }
+      .obs-card.deep {
+        background: var(--bg-panel-hi);
+      }
+      .obs-card.deep::before {
+        background: var(--gold);
+      }
+
+      .obs-card:hover {
+        transform: translateY(-6px);
+      }
+      .obs-card:hover::before {
+        width: 5px;
+      }
+
+      .obs-card .tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        margin-bottom: 1rem;
+      }
+      .obs-card.gold .tag {
+        color: var(--gold);
+      }
+      .obs-card.deep .tag {
+        color: var(--gold-soft);
+      }
+
+      .obs-card .headline {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1.3rem;
+        line-height: 1.25;
+        font-weight: 400;
+        color: var(--ink);
+        margin-bottom: 1.2rem;
+        min-height: 3em;
+      }
+      .obs-card.gold .headline {
+        color: var(--gold);
+      }
+
+      .obs-card .body {
+        color: var(--ink-muted);
+        font-size: 0.93rem;
+        line-height: 1.6;
+      }
+      .obs-card.deep .body {
+        color: var(--ink);
+      }
+
+      /* ============================================================
+   SECTION 03 · PLAN
+============================================================ */
+      .plan-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0.4rem 3rem;
+      }
+      @media (max-width: 700px) {
+        .plan-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .plan-item {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: 0.8rem 0;
+        border-bottom: 1px solid var(--border-soft);
+        transition:
+          padding var(--dur) var(--ease),
+          border-color var(--dur) var(--ease);
+        cursor: pointer;
+        text-decoration: none;
+        color: inherit;
+      }
+      .plan-item:hover {
+        padding-left: 0.8rem;
+        border-bottom-color: var(--gold);
+      }
+      .plan-item__num {
+        font-family: var(--font-mono);
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--gold);
+        min-width: 2rem;
+      }
+      .plan-item__dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--gold);
+        transition: transform var(--dur) var(--ease);
+      }
+      .plan-item:hover .plan-item__dot {
+        transform: scale(1.6);
+      }
+      .plan-item__label {
+        font-size: 1rem;
+        color: var(--ink);
+        font-weight: 400;
+      }
+
+      /* ============================================================
+   SECTION 06 · CONCEPT (icon list + module callout)
+============================================================ */
+      .concept {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr;
+        gap: 2rem;
+        align-items: stretch;
+      }
+      @media (max-width: 900px) {
+        .concept {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .concept__list {
+        display: flex;
+        flex-direction: column;
+        gap: 1.2rem;
+      }
+
+      .concept__item {
+        display: flex;
+        gap: 1.4rem;
+        padding: 1.4rem 1.6rem;
+        background: var(--bg-panel);
+        align-items: flex-start;
+        transition:
+          transform var(--dur) var(--ease),
+          background var(--dur) var(--ease);
+      }
+      .concept__item:hover {
+        transform: translateX(6px);
+        background: var(--bg-panel-hi);
+      }
+
+      .concept__icon {
+        flex-shrink: 0;
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: var(--bg-panel-hi);
+        border: 1px solid var(--gold);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--gold);
+        transition: transform var(--dur) var(--ease);
+      }
+      .concept__item:hover .concept__icon {
+        transform: rotate(8deg);
+      }
+      .concept__icon svg {
+        width: 24px;
+        height: 24px;
+      }
+
+      .concept__title {
+        font-family: var(--font-display);
+        font-size: 1.15rem;
+        font-weight: 500;
+        color: var(--ink);
+        margin-bottom: 0.3rem;
+      }
+      .concept__body {
+        color: var(--ink-muted);
+        font-size: 0.92rem;
+        line-height: 1.55;
+      }
+
+      .concept__callout {
+        background: var(--bg-panel-hi);
+        border-top: 3px solid var(--gold);
+        padding: 2rem 1.8rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .concept__callout-tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 1rem;
+      }
+      .concept__callout-figure {
+        font-family: var(--font-display);
+        font-size: clamp(3rem, 5vw, 4.5rem);
+        font-weight: 500;
+        color: var(--ink);
+        line-height: 1;
+        margin-bottom: 1rem;
+      }
+      .concept__callout-text {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1.05rem;
+        color: var(--ink);
+        line-height: 1.4;
+        font-weight: 300;
+      }
+      .concept__callout hr {
+        border: none;
+        height: 1px;
+        background: var(--gold);
+        width: 50px;
+        margin: 1.5rem 0 1rem;
+      }
+      .concept__callout-foot {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 0.85rem;
+        color: var(--ink-muted);
+        font-weight: 300;
+      }
+
+      /* ============================================================
+   SECTION 07 · MISSIONS
+============================================================ */
+      .missions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+      }
+      @media (max-width: 900px) {
+        .missions {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .mission {
+        position: relative;
+        background: var(--bg-panel);
+        padding: 2.2rem 2rem;
+        border-top: 3px solid var(--gold);
+        transition: transform var(--dur) var(--ease);
+      }
+      .mission.fire {
+        background: var(--bg-panel-hi);
+        border-top-color: var(--red);
+      }
+      .mission:hover {
+        transform: translateY(-6px);
+      }
+
+      .mission__head {
+        display: flex;
+        align-items: center;
+        gap: 1.2rem;
+        margin-bottom: 1.5rem;
+        padding-bottom: 1.2rem;
+        border-bottom: 1px solid var(--border-soft);
+      }
+      .mission__icon {
+        flex-shrink: 0;
+        width: 48px;
+        height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--gold);
+      }
+      .mission.fire .mission__icon {
+        color: var(--red);
+      }
+      .mission__icon svg {
+        width: 32px;
+        height: 32px;
+      }
+
+      .mission__no {
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.3rem;
+      }
+      .mission.fire .mission__no {
+        color: var(--red);
+      }
+
+      .mission__name {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1.8rem;
+        font-weight: 500;
+        color: var(--ink);
+        line-height: 1;
+      }
+
+      .mission__rows {
+        display: grid;
+        grid-template-columns: 6.5rem 1fr;
+        gap: 0.7rem 1rem;
+      }
+      .mission__rows dt {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        align-self: center;
+      }
+      .mission__rows dd {
+        color: var(--ink);
+        font-size: 0.95rem;
+      }
+
+      /* ============================================================
+   SECTION 08 · DÉMARCHE (3 pillars)
+============================================================ */
+      .pillars {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1.5rem;
+      }
+      @media (max-width: 900px) {
+        .pillars {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .pillar {
+        position: relative;
+        background: var(--bg-panel);
+        padding: 2.2rem 1.8rem;
+        border-top: 3px solid var(--gold);
+        transition:
+          transform var(--dur) var(--ease),
+          background var(--dur) var(--ease);
+      }
+      .pillar:hover {
+        transform: translateY(-6px);
+        background: var(--bg-panel-hi);
+      }
+
+      .pillar__head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 1.5rem;
+      }
+      .pillar__roman {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 3rem;
+        font-weight: 400;
+        color: var(--gold);
+        line-height: 1;
+      }
+      .pillar__icon {
+        width: 36px;
+        height: 36px;
+        color: var(--gold-soft);
+      }
+
+      .pillar__tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.8rem;
+      }
+      .pillar__title {
+        font-family: var(--font-display);
+        font-size: 1.4rem;
+        font-weight: 500;
+        color: var(--ink);
+        margin-bottom: 0.8rem;
+      }
+      .pillar__body {
+        color: var(--ink-muted);
+        font-size: 0.95rem;
+        line-height: 1.6;
+      }
+
+      /* ============================================================
+   SECTION 09 · DIMENSIONNEMENT (left list + right big stat)
+============================================================ */
+      .dim {
+        display: grid;
+        grid-template-columns: 1.5fr 1fr;
+        gap: 2rem;
+        align-items: stretch;
+      }
+      @media (max-width: 900px) {
+        .dim {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .dim__list {
+        display: flex;
+        flex-direction: column;
+      }
+      .dim__row {
+        display: grid;
+        grid-template-columns: 9rem 1fr;
+        gap: 1.5rem;
+        padding: 1.4rem 0;
+        border-bottom: 1px solid var(--border-soft);
+        transition: padding var(--dur) var(--ease);
+      }
+      .dim__row:hover {
+        padding-left: 0.6rem;
+      }
+      .dim__row:last-child {
+        border-bottom: none;
+      }
+
+      .dim__tag {
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--gold);
+        align-self: start;
+        padding-top: 0.2rem;
+      }
+      .dim__title {
+        font-family: var(--font-display);
+        font-size: 1.2rem;
+        font-weight: 500;
+        color: var(--ink);
+        margin-bottom: 0.3rem;
+      }
+      .dim__body {
+        color: var(--ink-muted);
+        font-size: 0.92rem;
+        line-height: 1.55;
+      }
+
+      .dim__stat {
+        background: var(--bg-panel-hi);
+        border-top: 3px solid var(--gold);
+        padding: 2.5rem 2rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .dim__stat-tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.6rem;
+      }
+      .dim__stat-label {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1rem;
+        color: var(--ink-muted);
+        margin-bottom: 1rem;
+        font-weight: 300;
+      }
+      .dim__stat-figure {
+        font-family: var(--font-display);
+        font-size: clamp(4.5rem, 8vw, 7rem);
+        font-weight: 500;
+        color: var(--gold);
+        line-height: 0.95;
+        margin-bottom: 0.5rem;
+      }
+      .dim__stat-unit {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1.4rem;
+        color: var(--ink-muted);
+        margin-bottom: 1.5rem;
+      }
+      .dim__stat hr {
+        border: none;
+        height: 1px;
+        background: var(--gold);
+        width: 50px;
+        margin-bottom: 1rem;
+      }
+      .dim__stat-foot {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 0.85rem;
+        color: var(--ink-muted);
+        font-weight: 300;
+      }
+
+      /* ============================================================
+   SECTION 10 · FEA (bullets + table)
+============================================================ */
+      .fea {
+        display: grid;
+        grid-template-columns: 1fr 1.4fr;
+        gap: 2rem;
+      }
+      @media (max-width: 900px) {
+        .fea {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .fea__panel {
+        background: var(--bg-panel);
+        border-top: 3px solid var(--gold);
+        padding: 2rem 1.8rem;
+      }
+      .fea__panel-tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.8rem;
+      }
+      .fea__panel-title {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1.6rem;
+        font-weight: 500;
+        color: var(--ink);
+        margin-bottom: 1rem;
+      }
+      .fea__panel ul {
+        list-style: none;
+        padding: 0;
+        margin-bottom: 1.5rem;
+      }
+      .fea__panel ul li {
+        position: relative;
+        padding-left: 1.5rem;
+        margin-bottom: 0.5rem;
+        color: var(--ink-muted);
+        font-size: 0.95rem;
+      }
+      .fea__panel ul li::before {
+        content: "→";
+        position: absolute;
+        left: 0;
+        color: var(--gold);
+      }
+      .fea__panel hr {
+        border: none;
+        height: 1px;
+        background: var(--gold);
+        width: 50px;
+        margin: 1rem 0;
+      }
+
+      .fea__table {
+        background: var(--bg-panel-hi);
+        border-top: 3px solid var(--gold);
+        padding: 2rem 1.8rem;
+      }
+      .fea__table-tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 1.2rem;
+      }
+      .fea__table table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      .fea__table thead th {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--gold);
+        text-align: left;
+        padding: 0.7rem 0.6rem;
+        border-bottom: 1px solid var(--border);
+        background: var(--bg-panel);
+      }
+      .fea__table thead th.right {
+        text-align: center;
+      }
+      .fea__table tbody td {
+        padding: 1rem 0.6rem;
+        border-bottom: 1px solid var(--border-soft);
+        color: var(--ink-muted);
+        font-size: 0.95rem;
+        transition: background var(--dur) var(--ease);
+      }
+      .fea__table tbody tr:hover td {
+        background: rgba(212, 175, 55, 0.04);
+      }
+      .fea__table tbody tr td:first-child {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .fea__table .sf {
+        font-family: var(--font-display);
+        font-size: 1.4rem;
+        text-align: center;
+        color: var(--ink);
+      }
+      .fea__table .sf--win {
+        color: var(--gold);
+        font-weight: 500;
+      }
+
+      .fea__verdict {
+        margin-top: 1.5rem;
+        font-family: var(--font-display);
+        font-style: italic;
+        color: var(--gold);
+        font-size: 1rem;
+        font-weight: 500;
+      }
+
+      /* ============================================================
+   SECTION 11 · FABRICATION (workflow + stats)
+============================================================ */
+      .workflow {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 1rem;
+        margin-bottom: 2rem;
+        position: relative;
+      }
+      @media (max-width: 900px) {
+        .workflow {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+
+      .step {
+        position: relative;
+        background: var(--bg-panel);
+        border-top: 3px solid var(--gold);
+        padding: 1.5rem 1.4rem;
+        transition:
+          transform var(--dur) var(--ease),
+          background var(--dur) var(--ease);
+      }
+      .step:hover {
+        transform: translateY(-4px);
+        background: var(--bg-panel-hi);
+      }
+      .step::after {
+        content: "→";
+        position: absolute;
+        right: -1rem;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--gold);
+        font-size: 1.4rem;
+        font-weight: 300;
+        z-index: 5;
+      }
+      .step:last-child::after {
+        display: none;
+      }
+      @media (max-width: 900px) {
+        .step:nth-child(2)::after {
+          display: none;
+        }
+      }
+
+      .step__head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.7rem;
+      }
+      .step__num {
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.2em;
+        color: var(--gold);
+      }
+      .step__icon {
+        width: 22px;
+        height: 22px;
+        color: var(--gold-soft);
+      }
+      .step__title {
+        font-family: var(--font-display);
+        font-size: 1.25rem;
+        font-weight: 500;
+        color: var(--ink);
+        margin-bottom: 0.4rem;
+      }
+      .step__body {
+        color: var(--ink-muted);
+        font-size: 0.85rem;
+        line-height: 1.5;
+      }
+
+      .fab-stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+      }
+      @media (max-width: 900px) {
+        .fab-stats {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .fab-stat {
+        background: var(--bg-panel-hi);
+        padding: 1.5rem 1.6rem;
+        transition: transform var(--dur) var(--ease);
+      }
+      .fab-stat:hover {
+        transform: translateY(-4px);
+      }
+
+      .fab-stat__label {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.6rem;
+      }
+      .fab-stat__figure {
+        font-family: var(--font-display);
+        font-size: clamp(2rem, 3.5vw, 2.8rem);
+        font-weight: 500;
+        color: var(--ink);
+        line-height: 1;
+      }
+      .fab-stat__unit {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1rem;
+        color: var(--ink-muted);
+        margin-left: 0.3rem;
+        font-weight: 300;
+      }
+
+      /* ============================================================
+   SECTION 12 · IA (architecture + dual model)
+============================================================ */
+      .ia {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr;
+        gap: 1.5rem;
+      }
+      @media (max-width: 900px) {
+        .ia {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .ia__arch {
+        background: var(--bg-panel);
+        border-top: 3px solid var(--gold);
+        padding: 2rem 1.8rem;
+      }
+      .ia__arch-tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.6rem;
+      }
+      .ia__arch-title {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1.6rem;
+        font-weight: 500;
+        color: var(--ink);
+        margin-bottom: 1.5rem;
+      }
+      .ia__arch ul {
+        list-style: none;
+        padding: 0;
+        margin-bottom: 1.5rem;
+      }
+      .ia__arch ul li {
+        position: relative;
+        padding-left: 1.4rem;
+        margin-bottom: 0.7rem;
+        color: var(--ink-muted);
+        font-size: 0.93rem;
+        line-height: 1.5;
+      }
+      .ia__arch ul li::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0.6em;
+        width: 6px;
+        height: 6px;
+        background: var(--gold);
+        border-radius: 50%;
+      }
+      .ia__corpus {
+        background: var(--bg-panel-hi);
+        padding: 0.8rem 1rem;
+        font-family: var(--font-mono);
+        font-size: 0.8rem;
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+      }
+      .ia__corpus .label {
+        color: var(--gold);
+        letter-spacing: 0.2em;
+        font-weight: 600;
+      }
+      .ia__corpus .figure {
+        font-family: var(--font-display);
+        font-size: 1.05rem;
+        color: var(--ink);
+        font-weight: 500;
+        font-style: italic;
+      }
+      .ia__corpus .desc {
+        color: var(--ink-muted);
+        font-style: italic;
+      }
+
+      .ia__models {
+        background: var(--bg-panel-hi);
+        border-top: 3px solid var(--gold);
+        padding: 1.8rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+      .ia__models-tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.4rem;
+      }
+
+      .model {
+        background: var(--bg-mid);
+        border-left: 3px solid var(--gold);
+        padding: 1.2rem 1.4rem;
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 1rem;
+        align-items: center;
+        transition: transform var(--dur) var(--ease);
+      }
+      .model:hover {
+        transform: translateX(6px);
+      }
+
+      .model__tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.3rem;
+      }
+      .model__name {
+        font-family: var(--font-display);
+        font-size: 1.4rem;
+        font-weight: 500;
+        color: var(--ink);
+        margin-bottom: 0.3rem;
+      }
+      .model__desc {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 0.85rem;
+        color: var(--ink-muted);
+        font-weight: 300;
+      }
+      .model__map {
+        text-align: right;
+      }
+      .model__map-fig {
+        font-family: var(--font-display);
+        font-size: 2.6rem;
+        font-weight: 500;
+        color: var(--gold);
+        line-height: 1;
+      }
+      .model__map-label {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        letter-spacing: 0.18em;
+        color: var(--ink-faint);
+      }
+
+      /* ============================================================
+   SECTION 13 · STATION (3 sub-systems)
+============================================================ */
+      .station {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1.5rem;
+      }
+      @media (max-width: 900px) {
+        .station {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .sub {
+        background: var(--bg-panel);
+        border-top: 3px solid var(--gold);
+        padding: 2rem 1.8rem;
+        transition:
+          transform var(--dur) var(--ease),
+          background var(--dur) var(--ease);
+      }
+      .sub:hover {
+        transform: translateY(-6px);
+        background: var(--bg-panel-hi);
+      }
+      .sub__head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 1rem;
+      }
+      .sub__tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+      .sub__icon {
+        width: 32px;
+        height: 32px;
+        color: var(--gold-soft);
+      }
+      .sub__title {
+        font-family: var(--font-display);
+        font-size: 1.7rem;
+        font-weight: 500;
+        color: var(--ink);
+        margin-bottom: 0.6rem;
+      }
+      .sub__headline {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1.5rem;
+        font-weight: 500;
+        color: var(--gold);
+        margin-bottom: 1rem;
+      }
+      .sub hr {
+        border: none;
+        height: 1px;
+        background: var(--gold);
+        width: 50px;
+        margin-bottom: 1rem;
+      }
+      .sub ul {
+        list-style: none;
+        padding: 0;
+      }
+      .sub ul li {
+        position: relative;
+        padding-left: 1.2rem;
+        margin-bottom: 0.6rem;
+        color: var(--ink-muted);
+        font-size: 0.92rem;
+        line-height: 1.5;
+      }
+      .sub ul li::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0.55em;
+        width: 5px;
+        height: 5px;
+        background: var(--gold);
+        border-radius: 50%;
+      }
+
+      .cable-band {
+        margin-top: 2rem;
+        text-align: center;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        letter-spacing: 0.15em;
+        color: var(--gold);
+        font-style: italic;
+      }
+
+      /* ============================================================
+   SECTION 14 · RÉGLEMENTAIRE
+============================================================ */
+      .regl {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+      }
+      @media (max-width: 900px) {
+        .regl {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .regl__main {
+        background: var(--bg-panel);
+        border-left: 3px solid var(--gold);
+        padding: 2.2rem 2rem;
+      }
+      .regl__main .tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 0.6rem;
+      }
+      .regl__main .ref {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 2.6rem;
+        font-weight: 500;
+        color: var(--ink);
+        line-height: 1;
+        margin-bottom: 0.5rem;
+      }
+      .regl__main .date {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1.1rem;
+        color: var(--gold);
+        margin-bottom: 1.5rem;
+      }
+      .regl__main hr {
+        border: none;
+        height: 1px;
+        background: var(--gold);
+        width: 50px;
+        margin-bottom: 1.2rem;
+      }
+      .regl__main h4 {
+        font-family: var(--font-display);
+        font-size: 1.1rem;
+        font-weight: 500;
+        color: var(--ink);
+        margin-bottom: 0.8rem;
+      }
+      .regl__main ul {
+        list-style: none;
+        padding: 0;
+      }
+      .regl__main ul li {
+        position: relative;
+        padding-left: 1.2rem;
+        margin-bottom: 0.6rem;
+        color: var(--ink-muted);
+        font-size: 0.95rem;
+      }
+      .regl__main ul li::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0.55em;
+        width: 5px;
+        height: 5px;
+        background: var(--gold);
+        border-radius: 50%;
+      }
+
+      .regl__side {
+        display: flex;
+        flex-direction: column;
+        gap: 1.2rem;
+      }
+
+      .regl__card {
+        padding: 1.6rem 1.8rem;
+        background: var(--bg-panel-hi);
+        border-top: 3px solid var(--cyan);
+      }
+      .regl__card.gold {
+        border-top-color: var(--gold);
+      }
+      .regl__card .tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--cyan);
+        margin-bottom: 0.8rem;
+      }
+      .regl__card.gold .tag {
+        color: var(--gold);
+      }
+      .regl__card p {
+        color: var(--ink);
+        font-size: 0.98rem;
+        line-height: 1.6;
+      }
+      .regl__card.gold p {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-weight: 500;
+        color: var(--gold);
+        font-size: 1.05rem;
+      }
+
+      /* ============================================================
+   SECTION 15 · COMMERCIAL
+============================================================ */
+      .com-top {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+        margin-bottom: 1.5rem;
+      }
+      @media (max-width: 900px) {
+        .com-top {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .com-card {
+        padding: 1.6rem 1.8rem;
+        background: var(--bg-panel);
+        border-left: 3px solid var(--gold);
+      }
+      .com-card.deep {
+        background: var(--bg-panel-hi);
+      }
+      .com-card .tag {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 1rem;
+      }
+      .com-card p {
+        margin-bottom: 0.5rem;
+        font-size: 0.98rem;
+      }
+      .com-card p .seg {
+        color: var(--gold);
+        font-weight: 500;
+      }
+      .com-card .pct {
+        font-family: var(--font-display);
+        font-size: 1.6rem;
+        font-weight: 500;
+        color: var(--gold);
+        font-style: italic;
+      }
+
+      .phases {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+      }
+      @media (max-width: 900px) {
+        .phases {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .phase {
+        background: var(--bg-panel);
+        border-top: 3px solid var(--gold);
+        padding: 1.6rem 1.6rem;
+        transition: transform var(--dur) var(--ease);
+      }
+      .phase:hover {
+        transform: translateY(-4px);
+      }
+      .phase__head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 0.7rem;
+      }
+      .phase__num {
+        font-family: var(--font-mono);
+        font-size: 1rem;
+        font-weight: 600;
+        color: var(--gold);
+      }
+      .phase__years {
+        font-family: var(--font-mono);
+        font-size: 0.65rem;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+        color: var(--gold);
+      }
+      .phase__title {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1.2rem;
+        font-weight: 500;
+        color: var(--ink);
+        margin-bottom: 0.5rem;
+      }
+      .phase__body {
+        color: var(--ink-muted);
+        font-size: 0.88rem;
+        line-height: 1.5;
+      }
+
+      .com-foot {
+        margin-top: 2rem;
+        text-align: center;
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        letter-spacing: 0.18em;
+        color: var(--ink-faint);
+        font-style: italic;
+      }
+
+      /* ============================================================
+   SECTION 16 · CONCLUSION
+============================================================ */
+      #conclusion {
+        background: linear-gradient(180deg, var(--bg-mid) 0%, var(--bg-deep) 100%);
+      }
+
+      .conclusion-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+      }
+      @media (max-width: 900px) {
+        .conclusion-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .outcome {
+        background: var(--bg-panel);
+        border-top: 3px solid var(--gold);
+        padding: 2rem 1.8rem;
+      }
+      .outcome.todo {
+        background: var(--bg-panel-hi);
+        border-top-color: var(--gold-soft);
+      }
+      .outcome .tag {
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        font-weight: 600;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        margin-bottom: 1.2rem;
+      }
+      .outcome.todo .tag {
+        color: var(--gold-soft);
+      }
+      .outcome ul {
+        list-style: none;
+        padding: 0;
+      }
+      .outcome ul li {
+        position: relative;
+        padding-left: 1.4rem;
+        margin-bottom: 0.8rem;
+        color: var(--ink);
+        font-size: 0.95rem;
+        line-height: 1.5;
+      }
+      .outcome ul li::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 0.55em;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--gold);
+      }
+      .outcome.todo ul li::before {
+        background: var(--gold-soft);
+      }
+
+      .conclusion-thanks {
+        margin-top: 5rem;
+        text-align: center;
+        padding-top: 3rem;
+        border-top: 1px solid var(--border-soft);
+      }
+      .conclusion-thanks .merci {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: clamp(3rem, 6vw, 5rem);
+        font-weight: 400;
+        color: var(--gold);
+        margin-bottom: 1rem;
+        line-height: 1;
+      }
+      .conclusion-thanks .label {
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        letter-spacing: 0.4em;
+        color: var(--ink-faint);
+        text-transform: uppercase;
+      }
+
+      /* ============================================================
+   FOOTER
+============================================================ */
+      footer {
+        padding: 2.5rem var(--gutter);
+        text-align: center;
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        letter-spacing: 0.18em;
+        color: var(--ink-faint);
+        text-transform: uppercase;
+        border-top: 1px solid var(--border-soft);
+        position: relative;
+        z-index: 5;
+      }
+      footer .diamond {
+        color: var(--gold);
+        margin: 0 0.5rem;
+      }
+      .back-top {
+        display: inline-block;
+        margin-top: 1rem;
+        color: var(--gold);
+        text-decoration: none;
+        cursor: pointer;
+        transition: transform var(--dur) var(--ease);
+      }
+      .back-top:hover {
+        transform: translateY(-3px);
+      }
+      /* ============================================================
+   PARTICLE CANVAS (ambient background)
+============================================================ */
+      #particle-canvas {
+        position: fixed;
+        inset: 0;
+        z-index: 3;
+        pointer-events: none;
+        opacity: 0.45;
+      }
+
+      /* ============================================================
+   SLIDE IMAGE INSERTS
+============================================================ */
+      /* Slide 10 · FEA — image duo */
+      .fea-images {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+        margin-top: 2.5rem;
+      }
+      .fea-images .img-wrap {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--border-soft);
+        opacity: 0;
+        transform: scale(0.92) translateY(20px);
+        transition:
+          transform 0.5s var(--ease),
+          box-shadow 0.5s var(--ease);
+      }
+      .fea-images .img-wrap:hover {
+        transform: scale(1.02);
+        box-shadow: 0 12px 40px rgba(212, 175, 55, 0.15);
+      }
+      .fea-images .img-wrap img {
+        width: 100%;
+        height: 260px;
+        object-fit: cover;
+        display: block;
+        filter: brightness(0.88) contrast(1.05);
+        transition: filter 0.4s var(--ease);
+      }
+      .fea-images .img-wrap:hover img {
+        filter: brightness(1) contrast(1.05);
+      }
+      .fea-images .img-label {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        padding: 0.6rem 1rem;
+        background: linear-gradient(0deg, rgba(10, 20, 40, 0.9), transparent);
+        font-family: var(--font-mono);
+        font-size: 0.62rem;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--gold);
+      }
+
+      /* Slide 11 · Fabrication — structure image */
+      .fab-image-wrap {
+        margin-top: 2.5rem;
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--border-soft);
+        opacity: 0;
+        transform: translateY(30px);
+      }
+      .fab-image-wrap img {
+        width: 100%;
+        max-height: 360px;
+        object-fit: cover;
+        display: block;
+        filter: brightness(0.8) contrast(1.1) saturate(0.9);
+        transition:
+          filter 0.5s var(--ease),
+          transform 0.8s var(--ease);
+      }
+      .fab-image-wrap:hover img {
+        filter: brightness(0.95) contrast(1.1) saturate(1);
+        transform: scale(1.02);
+      }
+      .fab-image-wrap .img-overlay {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(135deg, rgba(212, 175, 55, 0.06), transparent 60%);
+        pointer-events: none;
+      }
+      .fab-image-wrap .img-label {
+        position: absolute;
+        top: 1rem;
+        left: 1rem;
+        font-family: var(--font-mono);
+        font-size: 0.62rem;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--gold);
+        background: rgba(10, 20, 40, 0.7);
+        padding: 0.3rem 0.7rem;
+      }
+
+      /* Slide 13 · Station — car image */
+      .station-image-wrap {
+        margin-top: 2rem;
+        display: grid;
+        grid-template-columns: 1fr 1.4fr;
+        gap: 1.5rem;
+        align-items: center;
+        opacity: 0;
+        transform: translateX(60px);
+      }
+      .station-image-wrap .img-caption {
+        font-family: var(--font-display);
+        font-style: italic;
+        font-size: 1.1rem;
+        font-weight: 300;
+        color: var(--ink-muted);
+        line-height: 1.6;
+      }
+      .station-image-wrap .img-caption strong {
+        display: block;
+        font-family: var(--font-display);
+        font-size: 1.8rem;
+        font-weight: 500;
+        color: var(--gold);
+        font-style: italic;
+        margin-bottom: 0.5rem;
+      }
+      .station-image-wrap .img-frame {
+        position: relative;
+        overflow: hidden;
+        border: 1px solid var(--border-soft);
+        transition: box-shadow 0.5s var(--ease);
+      }
+      .station-image-wrap .img-frame:hover {
+        box-shadow: 0 16px 48px rgba(212, 175, 55, 0.12);
+      }
+      .station-image-wrap .img-frame img {
+        width: 100%;
+        height: 280px;
+        object-fit: cover;
+        display: block;
+        filter: brightness(0.85) contrast(1.08);
+        transition:
+          transform 0.8s var(--ease),
+          filter 0.4s var(--ease);
+      }
+      .station-image-wrap .img-frame:hover img {
+        transform: scale(1.04);
+        filter: brightness(1) contrast(1.08);
+      }
+
+      /* ============================================================
+   SLIDE NAV DOTS
+============================================================ */
+      .slide-nav {
+        position: fixed;
+        right: 1.6rem;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 200;
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+        pointer-events: auto;
+      }
+      .slide-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--ink-faint);
+        border: 1px solid transparent;
+        cursor: pointer;
+        padding: 0;
+        transition:
+          background 0.3s var(--ease),
+          transform 0.3s var(--ease),
+          border-color 0.3s var(--ease);
+        outline: none;
+      }
+      .slide-dot:hover {
+        background: var(--ink-muted);
+      }
+      .slide-dot.active {
+        background: var(--gold);
+        border-color: var(--gold-soft);
+        transform: scale(1.7);
+      }
+      .slide-dot.is-split {
+        width: 5px;
+        height: 5px;
+        border-radius: 1px;
+      }
+
+      /* Slide counter badge (bottom center) */
+      .slide-counter {
+        position: fixed;
+        bottom: 2rem;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 200;
+        font-family: var(--font-mono);
+        font-size: 0.62rem;
+        letter-spacing: 0.28em;
+        color: var(--ink-faint);
+        display: flex;
+        align-items: center;
+        gap: 1.2rem;
+        pointer-events: auto;
+      }
+      .slide-counter__btn {
+        background: none;
+        border: none;
+        color: var(--ink-faint);
+        cursor: pointer;
+        font-family: var(--font-mono);
+        font-size: 0.7rem;
+        padding: 0.3rem 0.5rem;
+        transition: color 0.2s var(--ease);
+        outline: none;
+      }
+      .slide-counter__btn:hover {
+        color: var(--gold);
+      }
+      .slide-counter__num {
+        color: var(--gold);
+        font-weight: 600;
+      }
+
+      /* ============================================================
+   ANIME.JS — override reveal for JS-driven elements
+============================================================ */
+      .anime-reveal {
+        opacity: 0;
+        will-change: opacity, transform;
+      }
+
+      /* Hero title lines split-text prep */
+      .hero__title .line-1,
+      .hero__title .line-2,
+      .hero__title .line-3 {
+        display: block;
+        overflow: hidden;
+      }
+      .hero__title .line-inner {
+        display: block;
+        transform: translateY(110%);
+      }
+
+      /* Floating diamond decorators */
+      .deco-diamond {
+        position: absolute;
+        color: var(--gold);
+        opacity: 0;
+        pointer-events: none;
+        font-size: 0.7rem;
+        will-change: transform, opacity;
+        z-index: 4;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- AMBIENT PARTICLE CANVAS -->
+    <canvas id="particle-canvas" aria-hidden="true"></canvas>
+
+    <!-- ===== PROGRESS BAR ===== -->
+    <div class="progress" aria-hidden="true">
+      <div class="progress__fill" id="progressFill"></div>
+    </div>
+
+    <!-- ===== TOP NAV ===== -->
+    <header class="topnav">
+      <div class="topnav__left">
+        <span class="topnav__diamond">◊</span>S. Boukhira · UDL Sidi Bel-Abbès
+      </div>
+      <div class="topnav__right">
+        <span class="topnav__counter" id="navCounter">00 / 16</span>
+        <span class="topnav__section" id="navSection">Introduction</span>
+      </div>
+    </header>
+
+    <!-- ============================================================
+     01 · HERO
+============================================================ -->
+    <section id="hero" data-num="01" data-name="Page de garde">
+      <div class="hero__topbar"></div>
+      <div class="hero__inner container">
+        <div class="hero__brand reveal" data-delay="1">
+          <span
+            ><span style="color: var(--gold); margin-right: 0.5rem">◊</span>Université Djillali
+            Liabès · Sidi Bel-Abbès</span
+          >
+          <span>Master · Structures Aéronautiques</span>
+        </div>
+
+        <p class="eyebrow hero__eyebrow reveal" data-delay="2">
+          Mémoire de fin d'études · Soutenance
+        </p>
+
+        <h1 class="display-xl hero__title reveal" data-delay="3">
+          <span class="line-1">Conception &amp; réalisation</span>
+          <span class="line-2">d'un drone de nettoyage</span>
+          <span class="line-3">de façades et panneaux solaires.</span>
+        </h1>
+
+        <div class="hero__divider reveal" data-delay="4"></div>
+
+        <div class="hero__meta reveal" data-delay="5">
+          <div class="hero__meta-item">
+            <div class="l">Présenté par</div>
+            <div class="v">Sara Boukhira</div>
+          </div>
+          <div class="hero__meta-item">
+            <div class="l">Encadré par</div>
+            <div class="v">M. K. Kaddouri<br />M. M. Belarbi</div>
+          </div>
+          <div class="hero__meta-item">
+            <div class="l">Filière</div>
+            <div class="v">Structures Aéronautiques</div>
+          </div>
+          <div class="hero__meta-item">
+            <div class="l">Année universitaire</div>
+            <div class="v">2024 / 2025</div>
+          </div>
+        </div>
+      </div>
+      <a href="#observation" class="hero__scroll" aria-label="Faire défiler">
+        Faire défiler
+        <span class="hero__scroll-line"></span>
+      </a>
+    </section>
+
+    <div class="divider" aria-hidden="true"></div>
+
+    <!-- ============================================================
+     02 · OBSERVATION
+============================================================ -->
+    <section id="observation" data-num="02" data-name="Observation préliminaire">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Préambule · Observation relative au thème choisi</p>
+          <h2 class="title reveal" data-delay="1">
+            Le titre dit «&nbsp;solaire&nbsp;». <em class="gold">Le terrain a dit autrement.</em>
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            Du titre administratif à la mission réelle, l'application directe de la méthode du
+            mémoire au mémoire lui-même.
+          </p>
+        </div>
+
+        <div class="observation">
+          <article class="obs-card reveal" data-delay="1">
+            <div class="tag">01 · Titre administratif</div>
+            <p class="headline">«&nbsp;Nettoyage de façades et panneaux solaires&nbsp;»</p>
+            <p class="body">
+              Titre enregistré auprès de l'institution. Non modifiable après inscription,
+              conformément à la réglementation universitaire.
+            </p>
+          </article>
+
+          <article class="obs-card gold reveal" data-delay="2">
+            <div class="tag">02 · Investigation terrain</div>
+            <p class="headline">Le solaire s'autonettoie déjà.</p>
+            <p class="body">
+              Étude conduite auprès de l'ENIE&nbsp;: les panneaux modernes intègrent des revêtements
+              TiO₂ et sol-gel hydrophobes. Pluie + UV éliminent naturellement les dépôts. Aucune
+              valeur ajoutée mesurable d'un nettoyage externe.
+            </p>
+          </article>
+
+          <article class="obs-card deep reveal" data-delay="3">
+            <div class="tag">03 · Décision concertée</div>
+            <p class="headline">Pivot vers l'intervention incendie.</p>
+            <p class="body">
+              La modularité de la plateforme est valorisée par une seconde mission à fort enjeu
+              sociétal&nbsp;: l'intervention d'urgence sur foyers d'incendie en milieu urbain dense.
+            </p>
+          </article>
+        </div>
+
+        <p class="closing reveal" data-delay="4">
+          →&nbsp;&nbsp;Vérifier l'existence du besoin avant d'engager les ressources de conception.
+        </p>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     03 · PLAN
+============================================================ -->
+    <section id="plan" data-num="03" data-name="Plan de la présentation">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Plan</p>
+          <h2 class="title reveal" data-delay="1"><em class="gold">Au programme.</em></h2>
+          <p class="lede reveal" data-delay="2">
+            Du besoin documenté au prototype usiné, et de la simulation au plan d'affaires.
+          </p>
+        </div>
+
+        <nav class="plan-grid">
+          <a href="#pourquoi" class="plan-item reveal" data-delay="1"
+            ><span class="plan-item__num">01</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Pourquoi ce projet</span></a
+          >
+          <a href="#fabrication" class="plan-item reveal" data-delay="1"
+            ><span class="plan-item__num">08</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Fabrication CAO·FAO·CNC</span></a
+          >
+          <a href="#verrous" class="plan-item reveal" data-delay="2"
+            ><span class="plan-item__num">02</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Verrous techniques</span></a
+          >
+          <a href="#ia" class="plan-item reveal" data-delay="2"
+            ><span class="plan-item__num">09</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Sous-système IA</span></a
+          >
+          <a href="#concept" class="plan-item reveal" data-delay="3"
+            ><span class="plan-item__num">03</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Concept &amp; architecture</span></a
+          >
+          <a href="#station" class="plan-item reveal" data-delay="3"
+            ><span class="plan-item__num">10</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Station au sol</span></a
+          >
+          <a href="#missions" class="plan-item reveal" data-delay="4"
+            ><span class="plan-item__num">04</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Une plateforme, deux missions</span></a
+          >
+          <a href="#regl" class="plan-item reveal" data-delay="4"
+            ><span class="plan-item__num">11</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Cadre réglementaire</span></a
+          >
+          <a href="#demarche" class="plan-item reveal" data-delay="5"
+            ><span class="plan-item__num">05</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Démarche d'ingénierie</span></a
+          >
+          <a href="#commercial" class="plan-item reveal" data-delay="5"
+            ><span class="plan-item__num">12</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Étude commerciale</span></a
+          >
+          <a href="#dim" class="plan-item reveal" data-delay="6"
+            ><span class="plan-item__num">06</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Dimensionnement</span></a
+          >
+          <a href="#conclusion" class="plan-item reveal" data-delay="6"
+            ><span class="plan-item__num">13</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Bilan &amp; perspectives</span></a
+          >
+          <a href="#fea" class="plan-item reveal" data-delay="6"
+            ><span class="plan-item__num">07</span><span class="plan-item__dot"></span
+            ><span class="plan-item__label">Conception &amp; FEA</span></a
+          >
+        </nav>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     04 · POURQUOI
+============================================================ -->
+    <section id="pourquoi" data-num="04" data-name="Pourquoi ce projet">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 01 · Pourquoi ce projet</p>
+          <h2 class="title reveal" data-delay="1">
+            Le mort. Le coût. <em class="gold">Le délai.</em>
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            Trois constats convergents qui appellent une réponse aérienne automatisée.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <div class="stat-card danger reveal" data-delay="1">
+            <div class="stat-card__label">Travail en hauteur</div>
+            <div class="stat-card__figure">
+              ≈&nbsp;700<span class="stat-card__unit">morts/an</span>
+            </div>
+            <p class="stat-card__body">
+              Accidents mortels recensés aux États-Unis. Le travail en hauteur reste la première
+              cause d'accidents mortels du BTP.
+            </p>
+          </div>
+
+          <div class="stat-card reveal" data-delay="2">
+            <div class="stat-card__label">Nacelle grande hauteur</div>
+            <div class="stat-card__figure">
+              800 à 2&nbsp;000<span class="stat-card__unit">€&nbsp;/&nbsp;jour</span>
+            </div>
+            <p class="stat-card__body">
+              Coût de location seule. Échafaudage sur tour&nbsp;: 4 à 6 semaines de montage avant la
+              première opération.
+            </p>
+          </div>
+
+          <div class="stat-card cyan reveal" data-delay="3">
+            <div class="stat-card__label">Propagation feu façade</div>
+            <div class="stat-card__figure">
+              3 à 5<span class="stat-card__unit">m&nbsp;/&nbsp;min</span>
+            </div>
+            <p class="stat-card__body">
+              Au-delà de 68&nbsp;m, plus aucune échelle aérienne ne porte. L'intervention précoce
+              devient critique, ou impossible.
+            </p>
+          </div>
+        </div>
+
+        <div class="band reveal" data-delay="4">
+          <div class="label">Contexte algérien</div>
+          <p class="body">
+            Verticalité urbaine en accélération à Alger, Oran, Constantine, Sidi Bel-Abbès, un parc
+            bâti 3 à 10 étages mal desservi par les nacelles. Aucune solution civile recensée (IEEE,
+            Scopus) ne combine nettoyage et extinction sur une même plateforme.
+          </p>
+        </div>
+
+        <p class="closing closing--muted reveal" data-delay="5">
+          On ne part pas d'une technologie qui cherche un usage. On part d'un besoin documenté.
+        </p>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     05 · VERROUS
+============================================================ -->
+    <section id="verrous" data-num="05" data-name="Problématique technique">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 02 · Problématique technique</p>
+          <h2 class="title reveal" data-delay="1">
+            Quatre verrous. <em class="gold">Une serrure.</em>
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            Chaque verrou identifié devient une exigence du cahier des charges.
+          </p>
+        </div>
+
+        <div class="grid-2">
+          <div class="card reveal" data-delay="1">
+            <div class="tag">01 · Verrou structurel</div>
+            <h3 class="title">Légèreté sous charge dynamique</h3>
+            <p class="body">
+              MTOW ≈ 119 kg. Plateforme légère mais résistante aux efforts dynamiques de façade et
+              au recul de buse à 60 bar.
+            </p>
+          </div>
+          <div class="card reveal" data-delay="2">
+            <div class="tag">02 · Verrou énergétique</div>
+            <h3 class="title">S'affranchir de l'autonomie</h3>
+            <p class="body">
+              Affranchir la mission de l'autonomie batterie (20 à 30 min) tout en supportant 60 kg
+              de charge utile pendante.
+            </p>
+          </div>
+          <div class="card reveal" data-delay="3">
+            <div class="tag">03 · Verrou perceptif</div>
+            <h3 class="title">Voir, en temps réel, sans broncher</h3>
+            <p class="body">
+              Détecter feu et fumée en temps réel sur capteur embarqué contraint, avec faux positifs
+              maîtrisés.
+            </p>
+          </div>
+          <div class="card reveal" data-delay="4">
+            <div class="tag">04 · Verrou réglementaire &amp; souverain</div>
+            <h3 class="title">Conformité &amp; souveraineté</h3>
+            <p class="body">
+              Opérer dans le cadre du JORADP n°74 du 9 nov. 2025, sans aucun composant structurel
+              importé.
+            </p>
+          </div>
+        </div>
+
+        <p class="closing reveal" data-delay="5">
+          →&nbsp;&nbsp;Un cahier des charges qui répond simultanément aux quatre verrous, sans en
+          sacrifier aucun.
+        </p>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     06 · CONCEPT
+============================================================ -->
+    <section id="concept" data-num="06" data-name="Concept &amp; architecture">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 03 · Architecture hybride sol-air</p>
+          <h2 class="title reveal" data-delay="1">
+            Le drone vole. La station porte. <em class="gold">Un câble les unit.</em>
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            Trois sous-ensembles, un système. La spécificité du projet tient au câble.
+          </p>
+        </div>
+
+        <div class="concept">
+          <div class="concept__list">
+            <div class="concept__item reveal" data-delay="1">
+              <div class="concept__icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M2 21l21-9L2 3v7l15 2-15 2z" />
+                </svg>
+              </div>
+              <div>
+                <div class="concept__title">Plateforme aérienne</div>
+                <p class="concept__body">
+                  X8 quadrirotor coaxial, 4 bras × 2 hélices contra-rotatives. Légère, redondante,
+                  modulaire. Ne porte que ce qui doit voler.
+                </p>
+              </div>
+            </div>
+
+            <div class="concept__item reveal" data-delay="2">
+              <div class="concept__icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" />
+                  <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
+                </svg>
+              </div>
+              <div>
+                <div class="concept__title">Câble composite (la pièce centrale)</div>
+                <p class="concept__body">
+                  Énergie HT ≈ 440 V DC + fluide 60 bar dans une seule gaine. Configuration inédite
+                  dans la littérature commerciale recensée.
+                </p>
+              </div>
+            </div>
+
+            <div class="concept__item reveal" data-delay="3">
+              <div class="concept__icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+                  <path d="M9 22V12h6v10" />
+                </svg>
+              </div>
+              <div>
+                <div class="concept__title">Station au sol</div>
+                <p class="concept__body">
+                  Déporte les masses lourdes&nbsp;: réservoirs, pompe haute pression, groupe
+                  électrogène, supervision. Elle libère le drone de son poids.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <aside class="concept__callout reveal reveal--left" data-delay="3">
+            <div class="concept__callout-tag">Modules interchangeables</div>
+            <div class="concept__callout-figure">&lt; 30 min</div>
+            <p class="concept__callout-text">
+              Reconfiguration nettoyage ↔ incendie, sans outillage spécialisé.
+            </p>
+            <hr />
+            <p class="concept__callout-foot">
+              Inspiré des standards aéronautiques d'emport (MIL-STD-8591, pods d'emport).
+            </p>
+          </aside>
+        </div>
+
+        <p class="closing reveal" data-delay="4">
+          →&nbsp;&nbsp;Une seule plateforme. Deux missions opérationnelles complémentaires.
+        </p>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     07 · MISSIONS
+============================================================ -->
+    <section id="missions" data-num="07" data-name="Missions opérationnelles">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 04 · Missions opérationnelles</p>
+          <h2 class="title reveal" data-delay="1">
+            Une plateforme. <em class="gold">Deux missions.</em>
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            Même structure, même IA, même station. Mission radicalement différente.
+          </p>
+        </div>
+
+        <div class="missions">
+          <article class="mission reveal reveal--right" data-delay="1">
+            <div class="mission__head">
+              <div class="mission__icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+                  <path d="M9 11h6v9a3 3 0 01-3 3 3 3 0 01-3-3v-9z" />
+                  <path d="M9 11V7a3 3 0 016 0v4" />
+                  <path d="M12 2v3" />
+                </svg>
+              </div>
+              <div>
+                <div class="mission__no">Mission 01</div>
+                <div class="mission__name">Nettoyer.</div>
+              </div>
+            </div>
+            <dl class="mission__rows">
+              <dt>Cible</dt>
+              <dd>Façades vitrées 10 à 30 m</dd>
+              <dt>Module</dt>
+              <dd>Lance multi-jets + brossage doux</dd>
+              <dt>Pression</dt>
+              <dd>60 bar · 6 L/min</dd>
+              <dt>Rythme</dt>
+              <dd>Programmé, périodique</dd>
+              <dt>Client</dt>
+              <dd>Promoteurs immobiliers, BTP</dd>
+            </dl>
+          </article>
+
+          <article class="mission fire reveal reveal--left" data-delay="2">
+            <div class="mission__head">
+              <div class="mission__icon">
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                  <path
+                    d="M12 2c1 4 5 6 5 11 0 4-3 7-7 7s-7-3-7-7c0-3 2-4 3-6 0 2 1 3 2 3 0-3 2-5 4-8z"
+                  />
+                </svg>
+              </div>
+              <div>
+                <div class="mission__no">Mission 02</div>
+                <div class="mission__name">Éteindre.</div>
+              </div>
+            </div>
+            <dl class="mission__rows">
+              <dt>Cible</dt>
+              <dd>Feux de façade et de toiture, ITE</dd>
+              <dt>Module</dt>
+              <dd>Lance d'extinction, eau&nbsp;/&nbsp;mousse</dd>
+              <dt>Débit</dt>
+              <dd>Jusqu'à 200 L/min · NFPA 1710</dd>
+              <dt>Rythme</dt>
+              <dd>Urgence · déploiement &lt; 5 min</dd>
+              <dt>Client</dt>
+              <dd>Protection Civile, industriels</dd>
+            </dl>
+          </article>
+        </div>
+
+        <p class="closing reveal" data-delay="3">
+          Reconfiguration entre les deux&nbsp;: moins de 30 minutes, sans outillage.
+        </p>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     08 · DÉMARCHE
+============================================================ -->
+    <section id="demarche" data-num="08" data-name="Démarche d'ingénierie">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 05 · Méthodologie</p>
+          <h2 class="title reveal" data-delay="1">
+            Du calcul à la pièce, <em class="gold">un seul fil.</em>
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            Trois piliers méthodologiques. Un livrable validé conditionne le suivant.
+          </p>
+        </div>
+
+        <div class="pillars">
+          <article class="pillar reveal" data-delay="1">
+            <div class="pillar__head">
+              <div class="pillar__roman">I</div>
+              <svg
+                class="pillar__icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <circle cx="12" cy="12" r="3" />
+                <path
+                  d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"
+                />
+              </svg>
+            </div>
+            <div class="pillar__tag">Pipeline outillé</div>
+            <h3 class="pillar__title">Continuité numérique</h3>
+            <p class="pillar__body">
+              CAO (SolidWorks) → FAO (Aspire) → CNC sans rupture. Fidélité géométrique garantie de
+              bout en bout.
+            </p>
+          </article>
+
+          <article class="pillar reveal" data-delay="2">
+            <div class="pillar__head">
+              <div class="pillar__roman">II</div>
+              <svg
+                class="pillar__icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <path d="M12 3v18" />
+                <path d="M3 7l9 4 9-4" />
+                <path d="M3 7v10l9 4 9-4V7" />
+              </svg>
+            </div>
+            <div class="pillar__tag">Analytique × FEA</div>
+            <h3 class="pillar__title">Double validation</h3>
+            <p class="pillar__body">
+              Chaque calcul de dimensionnement analytique est confronté à une simulation par
+              éléments finis. Pas de chiffre validé d'un seul côté.
+            </p>
+          </article>
+
+          <article class="pillar reveal" data-delay="3">
+            <div class="pillar__head">
+              <div class="pillar__roman">III</div>
+              <svg
+                class="pillar__icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <circle cx="6" cy="6" r="3" />
+                <circle cx="18" cy="6" r="3" />
+                <circle cx="12" cy="18" r="3" />
+                <path d="M6 9v4l6 2 6-2V9" />
+              </svg>
+            </div>
+            <div class="pillar__tag">Vision système</div>
+            <h3 class="pillar__title">Approche système</h3>
+            <p class="pillar__body">
+              La plateforme n'est jamais isolée. Elle est un sous-système au sein de l'ensemble
+              {drone + câble + station + IA + opérateur}.
+            </p>
+          </article>
+        </div>
+
+        <p class="closing reveal" data-delay="4">
+          →&nbsp;&nbsp;Pas d'avancée sans verrou levé. Chaque chapitre conditionne le suivant.
+        </p>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     09 · DIMENSIONNEMENT
+============================================================ -->
+    <section id="dim" data-num="09" data-name="Dimensionnement">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 06 · Dimensionnement de la plateforme</p>
+          <h2 class="title reveal" data-delay="1">Du besoin <em class="gold">aux chiffres.</em></h2>
+          <p class="lede reveal" data-delay="2">
+            Cahier des charges piloté par la mission, pas par l'intuition.
+          </p>
+        </div>
+
+        <div class="dim">
+          <div class="dim__list">
+            <div class="dim__row reveal" data-delay="1">
+              <div class="dim__tag">Charge utile</div>
+              <div>
+                <h3 class="dim__title">60 kg nominale</h3>
+                <p class="dim__body">
+                  Bilan de masse&nbsp;: tuyau + eau (23 à 28 kg) + lance + câble + raccords + marge
+                  dynamique.
+                </p>
+              </div>
+            </div>
+
+            <div class="dim__row reveal" data-delay="2">
+              <div class="dim__tag">Configuration</div>
+              <div>
+                <h3 class="dim__title">X8 coaxiale</h3>
+                <p class="dim__body">
+                  Redondance moteur, encombrement réduit vs hexa/octo classique, stabilité avec
+                  charge pendante.
+                </p>
+              </div>
+            </div>
+
+            <div class="dim__row reveal" data-delay="3">
+              <div class="dim__tag">Poussée / poids</div>
+              <div>
+                <h3 class="dim__title">Ratio 2,5</h3>
+                <p class="dim__body">
+                  Au-delà du minimum de 2, pour absorber rafales (40 km/h, EN 1808), usure hélices
+                  et missions futures.
+                </p>
+              </div>
+            </div>
+
+            <div class="dim__row reveal" data-delay="4">
+              <div class="dim__tag">Énergie</div>
+              <div>
+                <h3 class="dim__title">14S · 2× Tattu 28 000 mAh</h3>
+                <p class="dim__body">
+                  Secours 4S 6 Ah pour atterrissage sécurisé ≥ 3 min en cas de coupure câble.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <aside class="dim__stat reveal reveal--left" data-delay="2">
+            <div class="dim__stat-tag">Régression log-log</div>
+            <div class="dim__stat-label">MTOW retenu</div>
+            <div class="dim__stat-figure">≈&nbsp;119</div>
+            <div class="dim__stat-unit">kilogrammes</div>
+            <hr />
+            <p class="dim__stat-foot">
+              Calé sur 30+ drones industriels lourds, cohérent avec la classe d'équipements visée.
+            </p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     10 · FEA
+============================================================ -->
+    <section id="fea" data-num="10" data-name="Conception &amp; FEA">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 07 · Conception &amp; simulation</p>
+          <h2 class="title reveal" data-delay="1">
+            Pousser jusqu'à ce que ça plie. <em class="gold">Ça n'a pas plié.</em>
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            Bras porteur testé jusqu'à 3,75 fois la charge nominale. Aucune plastification.
+          </p>
+        </div>
+
+        <div class="fea">
+          <div class="fea__panel reveal" data-delay="1">
+            <div class="fea__panel-tag">Matériau &amp; méthode</div>
+            <div class="fea__panel-title">Aluminium 6063-T5</div>
+            <ul>
+              <li>Ratio résistance/poids favorable</li>
+              <li>Extrudable, recyclable, disponible localement</li>
+              <li>Re = 145 MPa · ρ = 2,7 kg/dm³ · E = 69 GPa</li>
+            </ul>
+            <hr />
+            <div class="fea__panel-tag">Modélisation SolidWorks</div>
+            <p style="color: var(--ink); font-size: 0.95rem; line-height: 1.6">
+              Conception paramétrique pilotée par cotes&nbsp;: itération rapide, simulation von
+              Mises sur l'ensemble complet.
+            </p>
+          </div>
+
+          <div class="fea__table reveal" data-delay="2">
+            <div class="fea__table-tag">Résultats · Simulation von Mises</div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Cas</th>
+                  <th>Charge</th>
+                  <th>σ max</th>
+                  <th class="right">SF</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Nominal&nbsp;&nbsp;(×1)</td>
+                  <td>586 N</td>
+                  <td>61,33 MPa</td>
+                  <td class="sf sf--win">2,36</td>
+                </tr>
+                <tr>
+                  <td>Limite&nbsp;&nbsp;(×2,5)</td>
+                  <td>1 465 N</td>
+                  <td>91,04 MPa</td>
+                  <td class="sf">1,59</td>
+                </tr>
+                <tr>
+                  <td>Ultime&nbsp;&nbsp;(×3,75)</td>
+                  <td>2 198 N</td>
+                  <td>136,4 MPa</td>
+                  <td class="sf">1,06</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="fea__verdict">
+              Verdict&nbsp;·&nbsp;zéro plastification jusqu'au cas extrême → feu vert pour la
+              fabrication.
+            </p>
+          </div>
+        </div>
+
+        <!-- Images: 1-copie.jpeg + 25.jpeg -->
+        <div class="fea-images" id="fea-images">
+          <div class="img-wrap">
+            <img src="1-copie.jpeg" alt="Vue conception drone" loading="lazy" />
+            <div class="img-label">Vue conception · CAO</div>
+          </div>
+          <div class="img-wrap">
+            <img src="25.jpeg" alt="Simulation FEA" loading="lazy" />
+            <div class="img-label">Simulation · von Mises</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     11 · FABRICATION
+============================================================ -->
+    <section id="fabrication" data-num="11" data-name="Fabrication CAO·FAO·CNC">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 08 · Fabrication numérique intégrée</p>
+          <h2 class="title reveal" data-delay="1">Du modèle <em class="gold">au métal.</em></h2>
+          <p class="lede reveal" data-delay="2">
+            Workflow numérique de bout en bout, 100 % réalisé en local.
+          </p>
+        </div>
+
+        <div class="workflow">
+          <div class="step reveal" data-delay="1">
+            <div class="step__head">
+              <div class="step__num">01</div>
+              <svg
+                class="step__icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M12 6v6l4 2" />
+              </svg>
+            </div>
+            <div class="step__title">SolidWorks</div>
+            <p class="step__body">Modélisation paramétrique</p>
+          </div>
+          <div class="step reveal" data-delay="2">
+            <div class="step__head">
+              <div class="step__num">02</div>
+              <svg
+                class="step__icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <rect x="3" y="3" width="7" height="7" />
+                <rect x="14" y="3" width="7" height="7" />
+                <rect x="14" y="14" width="7" height="7" />
+                <rect x="3" y="14" width="7" height="7" />
+              </svg>
+            </div>
+            <div class="step__title">Aspire</div>
+            <p class="step__body">FAO + nesting + parcours d'outil</p>
+          </div>
+          <div class="step reveal" data-delay="3">
+            <div class="step__head">
+              <div class="step__num">03</div>
+              <svg
+                class="step__icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <path d="M16 18l6-6-6-6" />
+                <path d="M8 6l-6 6 6 6" />
+              </svg>
+            </div>
+            <div class="step__title">G-code</div>
+            <p class="step__body">Génération automatique</p>
+          </div>
+          <div class="step reveal" data-delay="4">
+            <div class="step__head">
+              <div class="step__num">04</div>
+              <svg
+                class="step__icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <circle cx="12" cy="12" r="3" />
+                <path
+                  d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4"
+                />
+              </svg>
+            </div>
+            <div class="step__title">CNC 3 axes</div>
+            <p class="step__body">Usinage ±0,01 mm</p>
+          </div>
+        </div>
+
+        <div class="fab-stats">
+          <div class="fab-stat reveal" data-delay="3">
+            <div class="fab-stat__label">Usinées en alu 6063-T5</div>
+            <div class="fab-stat__figure">32<span class="fab-stat__unit">pièces</span></div>
+          </div>
+          <div class="fab-stat reveal" data-delay="4">
+            <div class="fab-stat__label">Précision d'usinage</div>
+            <div class="fab-stat__figure">±&nbsp;0,01<span class="fab-stat__unit">mm</span></div>
+          </div>
+          <div class="fab-stat reveal" data-delay="5">
+            <div class="fab-stat__label">Cohérence dimensionnelle</div>
+            <div class="fab-stat__figure">100&nbsp;%</div>
+          </div>
+        </div>
+
+        <p class="closing closing--muted reveal" data-delay="6">
+          Tous les composants se sont assemblés sans retouche, la chaîne CAO·FAO·CNC est validée en
+          contexte académique.
+        </p>
+
+        <!-- Image: strucwhite2.png -->
+        <div class="fab-image-wrap" id="fab-image">
+          <img src="strucwhite2.png" alt="Structure drone assemblée" loading="lazy" />
+          <div class="img-overlay"></div>
+          <div class="img-label">Structure · Assemblage final</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     12 · IA
+============================================================ -->
+    <section id="ia" data-num="12" data-name="Sous-système IA">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 09 · Intelligence artificielle embarquée</p>
+          <h2 class="title reveal" data-delay="1">
+            Voir avant <em class="gold">que ça brûle.</em>
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            Détection feu et fumée temps réel, stratégie à deux modèles.
+          </p>
+        </div>
+
+        <div class="ia">
+          <div class="ia__arch reveal" data-delay="1">
+            <div class="ia__arch-tag">Architecture &amp; données</div>
+            <div class="ia__arch-title">YOLO26 · Ultralytics, sept. 2025</div>
+            <ul>
+              <li>Sans NMS, latence d'inférence réduite</li>
+              <li>
+                STAL&nbsp;: optimisé pour les petites cibles (flammes naissantes, fumée distante)
+              </li>
+              <li>ProgLoss&nbsp;: rééquilibrage dynamique des contributions de perte</li>
+              <li>Fine-tuning à partir de poids COCO pré-entraînés</li>
+            </ul>
+            <div class="ia__corpus">
+              <span class="label">Corpus ·</span>
+              <span class="figure">&gt; 200 000 images</span>
+              <span class="desc">· 20 sources ouvertes (Kaggle, Roboflow)</span>
+            </div>
+          </div>
+
+          <div class="ia__models reveal" data-delay="2">
+            <div class="ia__models-tag">Stratégie double modèle</div>
+
+            <div class="model">
+              <div>
+                <div class="model__tag">Embarqué</div>
+                <div class="model__name">YOLO26n</div>
+                <div class="model__desc">Inférence en bord, latence faible</div>
+              </div>
+              <div class="model__map">
+                <div class="model__map-fig">92&nbsp;%</div>
+                <div class="model__map-label">mAP@50</div>
+              </div>
+            </div>
+
+            <div class="model">
+              <div>
+                <div class="model__tag">Au sol</div>
+                <div class="model__name">YOLO26l</div>
+                <div class="model__desc">Validation haute fidélité</div>
+              </div>
+              <div class="model__map">
+                <div class="model__map-fig">96&nbsp;%</div>
+                <div class="model__map-label">mAP@50</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     13 · STATION AU SOL
+============================================================ -->
+    <section id="station" data-num="13" data-name="Station au sol">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 10 · Infrastructure logistique</p>
+          <h2 class="title reveal" data-delay="1">
+            L'autre <em class="gold">moitié du système.</em>
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            Trois sous-systèmes, un objectif&nbsp;: libérer le drone de son poids.
+          </p>
+        </div>
+
+        <div class="station">
+          <article class="sub reveal" data-delay="1">
+            <div class="sub__head">
+              <div class="sub__tag">Sous-système I</div>
+              <svg class="sub__icon" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2c0 0-7 8-7 13a7 7 0 0014 0c0-5-7-13-7-13z" />
+              </svg>
+            </div>
+            <h3 class="sub__title">Hydraulique</h3>
+            <div class="sub__headline">60 bar · 6 L/min</div>
+            <hr />
+            <ul>
+              <li>4 réservoirs&nbsp;: eau + 3 détergents</li>
+              <li>Pompe à piston haute pression</li>
+              <li>Vannes EV1 à EV4, dosage dynamique</li>
+            </ul>
+          </article>
+
+          <article class="sub reveal" data-delay="2">
+            <div class="sub__head">
+              <div class="sub__tag">Sous-système II</div>
+              <svg
+                class="sub__icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+              </svg>
+            </div>
+            <h3 class="sub__title">Électrique</h3>
+            <div class="sub__headline">440 V DC</div>
+            <hr />
+            <ul>
+              <li>Distribution HT, pertes Joule minimisées</li>
+              <li>Step-down vers 44 V côté drone</li>
+              <li>Rendement de conversion ≈ 95 %</li>
+            </ul>
+          </article>
+
+          <article class="sub reveal" data-delay="3">
+            <div class="sub__head">
+              <div class="sub__tag">Sous-système III</div>
+              <svg
+                class="sub__icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+              >
+                <rect x="4" y="4" width="16" height="16" rx="2" />
+                <path d="M9 9h6v6H9z" />
+                <path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3" />
+              </svg>
+            </div>
+            <h3 class="sub__title">Électronique</h3>
+            <div class="sub__headline">Supervision</div>
+            <hr />
+            <ul>
+              <li>Microcontrôleur, actionneurs, capteurs</li>
+              <li>Batterie de secours embarquée</li>
+              <li>Protocole de retour automatique</li>
+            </ul>
+          </article>
+        </div>
+
+        <p class="cable-band reveal" data-delay="4">
+          CÂBLE COMPOSITE · conducteurs cuivre AWG-12 + tuyau HP + renfort Kevlar dans une seule
+          gaine. Pièce centrale de l'architecture.
+        </p>
+
+        <!-- Image: car.png — mobile platform / ground vehicle -->
+        <div class="station-image-wrap" id="station-image">
+          <div class="img-caption">
+            <strong>Véhicule d'intervention</strong>
+            Plateforme mobile intégrée — station au sol, réservoirs, alimentation électrique et
+            supervision embarquée sur un seul vecteur.
+          </div>
+          <div class="img-frame">
+            <img src="car.png" alt="Véhicule station au sol" loading="lazy" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     14 · RÉGLEMENTAIRE
+============================================================ -->
+    <section id="regl" data-num="14" data-name="Cadre réglementaire">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 11 · Cadre réglementaire algérien</p>
+          <h2 class="title reveal" data-delay="1">
+            Le JORADP&nbsp;: contrainte ou <em class="gold">tremplin&nbsp;?</em>
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            JORADP n°74 du 9 novembre 2025, premier cadre national pour les UAS civils.
+          </p>
+        </div>
+
+        <div class="regl">
+          <div class="regl__main reveal" data-delay="1">
+            <div class="tag">Premier cadre national</div>
+            <div class="ref">JORADP n°74</div>
+            <div class="date">9 novembre 2025</div>
+            <hr />
+            <h4>Lecture critique :</h4>
+            <ul>
+              <li>Zones d'incertitude taxinomiques</li>
+              <li>Régime d'autorisation à clarifier</li>
+              <li>Zonage aérien et responsabilité opérateur</li>
+            </ul>
+          </div>
+
+          <div class="regl__side">
+            <div class="regl__card reveal" data-delay="2">
+              <div class="tag">Conséquences sur la conception</div>
+              <p>
+                Tension de sécurité · procédures d'exploitation · géofencing · limite de vent 40
+                km/h (EN 1808).
+              </p>
+            </div>
+            <div class="regl__card gold reveal" data-delay="3">
+              <div class="tag">Opportunité stratégique</div>
+              <p>
+                Le cadre étant naissant, les premiers entrants influencent la doctrine d'usage.
+                Fenêtre courte.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     15 · COMMERCIAL
+============================================================ -->
+    <section id="commercial" data-num="15" data-name="Étude commerciale">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Section 12 · Valorisation</p>
+          <h2 class="title reveal" data-delay="1">
+            De l'actif académique <em class="gold">à l'actif national.</em>
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            Le mémoire produit un patrimoine technologique transférable.
+          </p>
+        </div>
+
+        <div class="com-top">
+          <div class="com-card reveal" data-delay="1">
+            <div class="tag">Cibles clients</div>
+            <p><span class="seg">Nettoyage ·</span> promoteurs immobiliers, BTP</p>
+            <p><span class="seg">Incendie ·</span> Protection Civile, opérateurs industriels</p>
+          </div>
+          <div class="com-card deep reveal" data-delay="2">
+            <div class="tag">Avantage concurrentiel</div>
+            <p><span class="pct">20 à 25 %</span> sous les équivalents importés.</p>
+            <p style="color: var(--ink-muted); font-style: italic">
+              100 % conçu et fabriqué en Algérie. Proposition multifonction unique.
+            </p>
+          </div>
+        </div>
+
+        <div class="phases">
+          <div class="phase reveal" data-delay="1">
+            <div class="phase__head">
+              <div class="phase__num">01</div>
+              <div class="phase__years">An 1 à 5</div>
+            </div>
+            <div class="phase__title">Algérie</div>
+            <p class="phase__body">
+              Validation, premiers contrats, homologation JORADP. Seuil de rentabilité visé fin
+              année 2.
+            </p>
+          </div>
+          <div class="phase reveal" data-delay="2">
+            <div class="phase__head">
+              <div class="phase__num">02</div>
+              <div class="phase__years">An 6 à 10</div>
+            </div>
+            <div class="phase__title">Maghreb + Afrique</div>
+            <p class="phase__body">
+              Exportation et licensing technologique. Implantation dans 3 pays minimum.
+            </p>
+          </div>
+          <div class="phase reveal" data-delay="3">
+            <div class="phase__head">
+              <div class="phase__num">03</div>
+              <div class="phase__years">An 11 à 15</div>
+            </div>
+            <div class="phase__title">International</div>
+            <p class="phase__body">
+              Dépôt brevet PCT sur l'architecture hybride sol-air. Référence technique africaine.
+            </p>
+          </div>
+        </div>
+
+        <p class="com-foot reveal" data-delay="4">
+          Dispositifs mobilisables · ANADE · Algeria Startup Label · Incubateur CRTI · Marché public
+          pilote Protection Civile
+        </p>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- ============================================================
+     16 · CONCLUSION
+============================================================ -->
+    <section id="conclusion" data-num="16" data-name="Conclusion générale">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Conclusion générale</p>
+          <h2 class="title reveal" data-delay="1">
+            Ce qui vole. <em class="gold">Ce qui reste à faire voler.</em>
+          </h2>
+        </div>
+
+        <div class="conclusion-grid">
+          <div class="outcome reveal" data-delay="1">
+            <div class="tag">Réalisé</div>
+            <ul>
+              <li>Base scientifique maîtrisée · cadre réglementaire analysé</li>
+              <li>Structure modélisée · FEA validée (SF nominal = 2,36)</li>
+              <li>32 pièces usinées · cohérence dimensionnelle 100 %</li>
+              <li>IA entraînée et validée · mAP@50 = 96 %</li>
+              <li>Architecture station au sol intégralement documentée</li>
+            </ul>
+          </div>
+          <div class="outcome todo reveal" data-delay="2">
+            <div class="tag">À poursuivre</div>
+            <ul>
+              <li>Intégration électrique complète + premiers vols d'essai</li>
+              <li>Prototypage du câble composite et mise en service station</li>
+              <li>Campagnes en conditions représentatives (façades et feu)</li>
+              <li>Intégration IA au flux vidéo réel · fumée, éclairage variable</li>
+              <li>Extension portée 30 → 100 m · miniaturisation station</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="conclusion-thanks reveal" data-delay="3">
+          <div class="merci">Merci.</div>
+          <div class="label">◊&nbsp;&nbsp;Questions &amp; discussion&nbsp;&nbsp;◊</div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div>
+        S. Boukhira <span class="diamond">◊</span> UDL Sidi Bel-Abbès
+        <span class="diamond">◊</span> Master Aéronautique <span class="diamond">◊</span> 2024 /
+        2025
+      </div>
+      <a class="back-top" href="#hero">↑&nbsp;&nbsp;Retour en haut</a>
+    </footer>
+
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        // ============================================================
+        // 0. AUTO-SPLIT — sections whose content overflows 100vh
+        //    Runs BEFORE layout is locked, so we can measure freely.
+        // ============================================================
+        (function autoSplit() {
+          const VH = window.innerHeight;
+          // Available content height: VH minus estimated top + bottom padding
+          const sampleSec = document.querySelector("section");
+          const cs = sampleSec ? getComputedStyle(sampleSec) : null;
+          const PT = cs ? parseFloat(cs.paddingTop) : 96;
+          const PB = cs ? parseFloat(cs.paddingBottom) : 64;
+          const AVAIL = VH - PT - PB - 32; // 32px safety margin
+
+          // Reverse so inserted siblings don't mess up iteration order
+          Array.from(document.querySelectorAll("section[data-num]"))
+            .reverse()
+            .forEach(function (sec) {
+              var container = sec.querySelector(".container");
+              if (!container) return;
+
+              // Is the content taller than available space?
+              if (container.scrollHeight <= AVAIL) return;
+
+              var children = Array.from(container.children);
+              var splitIdx = -1;
+
+              for (var i = 1; i < children.length; i++) {
+                // offsetTop relative to container (its offsetParent)
+                var bottom = children[i].offsetTop + children[i].offsetHeight;
+                if (bottom > AVAIL) {
+                  splitIdx = i;
+                  break;
+                }
+              }
+
+              if (splitIdx < 1) return;
+
+              // Build the continuation slide
+              var cont = document.createElement("section");
+              cont.dataset.splitOf = sec.id;
+              cont.dataset.name = (sec.dataset.name || "") + " (suite)";
+
+              var contDiv = document.createElement("div");
+              contDiv.className = "container";
+
+              // Move overflow children
+              children.slice(splitIdx).forEach(function (child) {
+                contDiv.appendChild(child);
+              });
+              cont.appendChild(contDiv);
+
+              // Insert immediately after the original section
+              sec.parentNode.insertBefore(cont, sec.nextSibling);
+            });
+        })();
+
+        // ============================================================
+        // 1. LOCK LAYOUT — enforce 100vh per section, hide dividers
+        // ============================================================
+        var lockStyle = document.createElement("style");
+        lockStyle.textContent = [
+          "html, body { overflow: hidden !important; height: 100% !important; }",
+          "section { height: 100vh !important; min-height: unset !important; overflow: hidden !important; }",
+          ".divider { display: none !important; }",
+          "footer { display: none !important; }",
+        ].join("\n");
+        document.head.appendChild(lockStyle);
+
+        // ============================================================
+        // 2. SLIDES ARRAY
+        // ============================================================
+        var allSlides = Array.from(document.querySelectorAll("section"));
+        var currentIndex = 0;
+        var isTransitioning = false;
+
+        // ============================================================
+        // 3. LENIS — only used for smooth scrollTo between slides
+        // ============================================================
+        var lenis = new Lenis({
+          duration: 1.05,
+          easing: function (t) {
+            return 1 - Math.pow(1 - t, 4);
+          },
+          smooth: true,
+          smoothTouch: false,
+        });
+        (function raf(time) {
+          lenis.raf(time);
+          requestAnimationFrame(raf);
+        })();
+
+        // ============================================================
+        // 4. goToSlide — the core navigation function
+        // ============================================================
+        function goToSlide(index, skipAnim) {
+          if (isTransitioning && !skipAnim) return;
+          if (index < 0 || index >= allSlides.length) return;
+
+          currentIndex = index;
+          isTransitioning = true;
+
+          lenis.scrollTo(allSlides[currentIndex], {
+            duration: skipAnim ? 0 : 1.0,
+            easing: function (t) {
+              return 1 - Math.pow(1 - t, 4);
+            },
+            onComplete: function () {
+              isTransitioning = false;
+              fireSlideEnter(allSlides[currentIndex]);
+            },
+          });
+
+          updateUI();
+          // Fire immediately for instant feedback on reveal
+          fireSlideEnter(allSlides[currentIndex]);
+        }
+
+        // ============================================================
+        // 5. INPUT HANDLERS
+        // ============================================================
+
+        // Mouse wheel — throttled to one slide per 900ms
+        var lastWheel = 0;
+        window.addEventListener(
+          "wheel",
+          function (e) {
+            e.preventDefault();
+            var now = Date.now();
+            if (now - lastWheel < 900) return;
+            lastWheel = now;
+            if (e.deltaY > 0) goToSlide(currentIndex + 1);
+            else goToSlide(currentIndex - 1);
+          },
+          { passive: false },
+        );
+
+        // Keyboard
+        document.addEventListener("keydown", function (e) {
+          var fwd = ["ArrowDown", "ArrowRight", "PageDown"];
+          var bwd = ["ArrowUp", "ArrowLeft", "PageUp"];
+          if (fwd.includes(e.key) || e.key === " ") {
+            e.preventDefault();
+            goToSlide(currentIndex + 1);
+          }
+          if (bwd.includes(e.key)) {
+            e.preventDefault();
+            goToSlide(currentIndex - 1);
+          }
+        });
+
+        // Touch swipe
+        var touchStartY = 0;
+        document.addEventListener(
+          "touchstart",
+          function (e) {
+            touchStartY = e.touches[0].clientY;
+          },
+          { passive: true },
+        );
+        document.addEventListener(
+          "touchend",
+          function (e) {
+            var dy = touchStartY - e.changedTouches[0].clientY;
+            if (Math.abs(dy) < 40) return;
+            if (dy > 0) goToSlide(currentIndex + 1);
+            else goToSlide(currentIndex - 1);
+          },
+          { passive: true },
+        );
+
+        // ============================================================
+        // 6. SIDE NAV DOTS
+        // ============================================================
+        var navEl = document.createElement("nav");
+        navEl.className = "slide-nav";
+        navEl.setAttribute("aria-label", "Navigation des slides");
+
+        allSlides.forEach(function (slide, i) {
+          var dot = document.createElement("button");
+          dot.className = "slide-dot" + (slide.dataset.splitOf ? " is-split" : "");
+          if (i === 0) dot.classList.add("active");
+          dot.setAttribute("aria-label", "Slide " + (i + 1));
+          dot.addEventListener("click", function () {
+            goToSlide(i);
+          });
+          navEl.appendChild(dot);
+        });
+        document.body.appendChild(navEl);
+
+        // Bottom counter with prev/next
+        var counterEl = document.createElement("div");
+        counterEl.className = "slide-counter";
+        counterEl.innerHTML = [
+          '<button class="slide-counter__btn" id="slidePrev">&#8592;</button>',
+          '<span id="slideNum" class="slide-counter__num">01</span>',
+          "<span> / </span>",
+          '<span id="slideTotal">' + allSlides.length + "</span>",
+          '<button class="slide-counter__btn" id="slideNext">&#8594;</button>',
+        ].join("");
+        document.body.appendChild(counterEl);
+
+        document.getElementById("slidePrev").addEventListener("click", function () {
+          goToSlide(currentIndex - 1);
+        });
+        document.getElementById("slideNext").addEventListener("click", function () {
+          goToSlide(currentIndex + 1);
+        });
+
+        // ============================================================
+        // 7. UI UPDATE (dots, counter, topnav, progress)
+        // ============================================================
+        var fill = document.getElementById("progressFill");
+        var counter = document.getElementById("navCounter");
+        var secLabel = document.getElementById("navSection");
+        var topnav = document.querySelector(".topnav");
+        var slideNumEl = document.getElementById("slideNum");
+
+        function updateUI() {
+          var slide = allSlides[currentIndex];
+
+          // Dots
+          document.querySelectorAll(".slide-dot").forEach(function (d, i) {
+            d.classList.toggle("active", i === currentIndex);
+          });
+
+          // Counter
+          var numStr = String(currentIndex + 1).padStart(2, "0");
+          if (slideNumEl) slideNumEl.textContent = numStr;
+
+          // Progress bar
+          if (fill) {
+            var pct = allSlides.length > 1 ? (currentIndex / (allSlides.length - 1)) * 100 : 0;
+            fill.style.width = pct + "%";
+          }
+
+          // Top nav — hide on hero slide
+          if (topnav) {
+            topnav.classList.toggle("is-hidden", currentIndex === 0);
+          }
+
+          // Top nav counter + section label
+          var numForNav = slide.dataset.num || currentIndex + 1;
+          if (counter) counter.textContent = numForNav + " / 16";
+          if (secLabel && slide.dataset.name) secLabel.innerHTML = slide.dataset.name;
+        }
+
+        // ============================================================
+        // 8. PER-SLIDE ENTRANCE ANIMATIONS (Anime.js)
+        // ============================================================
+        var animated = new WeakSet();
+
+        function fireSlideEnter(slide) {
+          if (animated.has(slide)) return;
+          animated.add(slide);
+
+          var id = slide.id;
+          var isSplit = !!slide.dataset.splitOf;
+
+          // 8a. Reveal class trigger (CSS fallback)
+          slide.querySelectorAll(".reveal").forEach(function (el) {
+            el.classList.add("is-visible");
+          });
+
+          // 8b. Section head stagger
+          if (!isSplit) {
+            var head = slide.querySelector(".section-head");
+            if (head) {
+              anime({
+                targets: [
+                  head.querySelector(".eyebrow"),
+                  head.querySelector(".title"),
+                  head.querySelector(".lede"),
+                ].filter(Boolean),
+                opacity: [0, 1],
+                translateY: [28, 0],
+                duration: 750,
+                delay: anime.stagger(110),
+                easing: "cubicBezier(0.22, 1, 0.36, 1)",
+              });
+            }
+          }
+
+          // 8c. Cards / grid items stagger
+          var cardSels = [
+            ".card",
+            ".stat-card",
+            ".obs-card",
+            ".pillar",
+            ".step",
+            ".dim__row",
+            ".sub",
+            ".phase",
+            ".outcome",
+            ".regl__card",
+            ".model",
+            ".fea__panel",
+            ".fea__table",
+            ".ia__arch",
+            ".ia__models",
+          ];
+          cardSels.forEach(function (sel) {
+            var items = slide.querySelectorAll(sel);
+            if (!items.length) return;
+            anime({
+              targets: items,
+              opacity: [0, 1],
+              translateY: [36, 0],
+              scale: [0.97, 1],
+              duration: 680,
+              delay: anime.stagger(80, { start: isSplit ? 0 : 220 }),
+              easing: "cubicBezier(0.22, 1, 0.36, 1)",
+            });
+          });
+
+          // 8d. Stat count-up
+          slide
+            .querySelectorAll(
+              ".stat-card__figure, .fab-stat__figure, .dim__stat-figure, .model__map-fig",
+            )
+            .forEach(function (el) {
+              var raw = el.textContent.replace(/[^\d.,]/g, "").replace(",", ".");
+              var num = parseFloat(raw);
+              if (isNaN(num)) return;
+              var prefix = el.textContent.match(/^[≈\s]*/)?.[0] || "";
+              var inner = el.innerHTML.match(/<span[^>]*>.*?<\/span>/)?.[0] || "";
+              var decimals = raw.includes(".") ? raw.split(".")[1].length : 0;
+              anime({
+                targets: { n: 0 },
+                n: num,
+                duration: 1300,
+                delay: 350,
+                easing: "easeOutQuart",
+                update: function (a) {
+                  var v = a.animations[0].currentValue;
+                  el.innerHTML = prefix + v.toFixed(decimals) + inner;
+                },
+              });
+            });
+
+          // 8e. HERO special entrance
+          if (id === "hero") {
+            // Wrap lines if not done
+            slide
+              .querySelectorAll(".hero__title .line-1, .hero__title .line-2, .hero__title .line-3")
+              .forEach(function (line) {
+                if (!line.querySelector(".line-inner")) {
+                  line.innerHTML = '<span class="line-inner">' + line.innerHTML + "</span>";
+                }
+              });
+
+            var tl = anime.timeline({ easing: "cubicBezier(0.22, 1, 0.36, 1)" });
+            tl.add({
+              targets: ".hero__topbar",
+              scaleX: [0, 1],
+              duration: 800,
+              delay: 100,
+              transformOrigin: "left center",
+            })
+              .add(
+                { targets: ".hero__brand", opacity: [0, 1], translateY: [12, 0], duration: 600 },
+                "-=400",
+              )
+              .add(
+                {
+                  targets: ".hero__title .line-inner",
+                  translateY: ["110%", "0%"],
+                  duration: 880,
+                  delay: anime.stagger(140),
+                  easing: "cubicBezier(0.16, 1, 0.3, 1)",
+                },
+                "-=300",
+              )
+              .add(
+                { targets: ".hero__eyebrow", opacity: [0, 1], translateX: [-18, 0], duration: 560 },
+                "-=480",
+              )
+              .add(
+                {
+                  targets: ".hero__divider",
+                  scaleX: [0, 1],
+                  duration: 650,
+                  transformOrigin: "left center",
+                },
+                "-=300",
+              )
+              .add(
+                {
+                  targets: ".hero__meta-item",
+                  opacity: [0, 1],
+                  translateY: [18, 0],
+                  duration: 560,
+                  delay: anime.stagger(90),
+                },
+                "-=350",
+              )
+              .add(
+                { targets: ".hero__scroll", opacity: [0, 0.7], translateY: [10, 0], duration: 600 },
+                "-=200",
+              );
+          }
+
+          // 8f. FEA images
+          if (id === "fea") {
+            anime({
+              targets: "#fea-images .img-wrap",
+              opacity: [0, 1],
+              scale: [0.88, 1],
+              translateY: [22, 0],
+              duration: 850,
+              delay: anime.stagger(160, { start: 350 }),
+              easing: "cubicBezier(0.22, 1, 0.36, 1)",
+            });
+          }
+
+          // 8g. Fabrication image
+          if (id === "fabrication") {
+            anime({
+              targets: "#fab-image",
+              opacity: [0, 1],
+              translateY: [38, 0],
+              duration: 950,
+              delay: 400,
+              easing: "cubicBezier(0.22, 1, 0.36, 1)",
+            });
+          }
+
+          // 8h. Station car image
+          if (id === "station") {
+            anime({
+              targets: "#station-image",
+              opacity: [0, 1],
+              translateX: [65, 0],
+              duration: 1050,
+              delay: 450,
+              easing: "cubicBezier(0.16, 1, 0.3, 1)",
+            });
+          }
+
+          // 8i. Conclusion Merci
+          var merci = slide.querySelector(".merci");
+          if (merci) {
+            anime({
+              targets: merci,
+              opacity: [0, 1],
+              scale: [0.65, 1],
+              duration: 1400,
+              delay: 500,
+              easing: "cubicBezier(0.16, 1, 0.3, 1)",
+            });
+            setTimeout(function () {
+              anime({
+                targets: merci,
+                scale: [1, 1.04, 1],
+                duration: 3200,
+                loop: true,
+                easing: "easeInOutSine",
+              });
+            }, 2000);
+          }
+        }
+
+        // ============================================================
+        // 9. PARTICLE CANVAS — ambient floating dots
+        // ============================================================
+        (function () {
+          var canvas = document.getElementById("particle-canvas");
+          if (!canvas) return;
+          var ctx = canvas.getContext("2d");
+          var W,
+            H,
+            particles = [];
+          var GOLD = "212,175,55";
+          var CYAN = "90,156,216";
+          var COUNT = 52;
+
+          function resize() {
+            W = canvas.width = window.innerWidth;
+            H = canvas.height = window.innerHeight;
+          }
+          resize();
+          window.addEventListener("resize", resize);
+
+          function Particle() {
+            this.reset(true);
+          }
+          Particle.prototype.reset = function (init) {
+            this.x = Math.random() * W;
+            this.y = Math.random() * H;
+            this.r = Math.random() * 1.3 + 0.3;
+            this.vx = (Math.random() - 0.5) * 0.2;
+            this.vy = (Math.random() - 0.5) * 0.17;
+            this.maxLife = 200 + Math.random() * 280;
+            this.life = init ? Math.random() * this.maxLife : 0;
+            this.color = Math.random() > 0.65 ? CYAN : GOLD;
+          };
+          Particle.prototype.step = function () {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.life++;
+            if (
+              this.life > this.maxLife ||
+              this.x < -20 ||
+              this.x > W + 20 ||
+              this.y < -20 ||
+              this.y > H + 20
+            ) {
+              this.reset(false);
+              this.x = Math.random() * W;
+              this.y = Math.random() * H;
+            }
+          };
+          Particle.prototype.draw = function () {
+            var t = this.life / this.maxLife;
+            var a = t < 0.15 ? t / 0.15 : t > 0.85 ? (1 - t) / 0.15 : 1;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(" + this.color + "," + a * 0.5 + ")";
+            ctx.fill();
+          };
+
+          for (var i = 0; i < COUNT; i++) particles.push(new Particle());
+
+          function loop() {
+            ctx.clearRect(0, 0, W, H);
+            for (var i = 0; i < particles.length; i++) {
+              for (var j = i + 1; j < particles.length; j++) {
+                var dx = particles[i].x - particles[j].x;
+                var dy = particles[i].y - particles[j].y;
+                var d = Math.sqrt(dx * dx + dy * dy);
+                if (d < 115) {
+                  ctx.beginPath();
+                  ctx.moveTo(particles[i].x, particles[i].y);
+                  ctx.lineTo(particles[j].x, particles[j].y);
+                  ctx.strokeStyle = "rgba(" + GOLD + "," + (1 - d / 115) * 0.09 + ")";
+                  ctx.lineWidth = 0.5;
+                  ctx.stroke();
+                }
+              }
+              particles[i].step();
+              particles[i].draw();
+            }
+            requestAnimationFrame(loop);
+          }
+          loop();
+        })();
+
+        // ============================================================
+        // 10. FLOATING DECO DIAMONDS
+        // ============================================================
+        (function () {
+          var syms = ["◊", "·", "◇"];
+          document.querySelectorAll("section").forEach(function (sec) {
+            for (var i = 0; i < 3; i++) {
+              var d = document.createElement("span");
+              d.className = "deco-diamond";
+              d.textContent = syms[i % 3];
+              d.style.cssText =
+                "left:" +
+                (12 + Math.random() * 72) +
+                "%;top:" +
+                (8 + Math.random() * 80) +
+                "%;font-size:" +
+                (0.45 + Math.random() * 0.55) +
+                "rem";
+              sec.appendChild(d);
+            }
+          });
+          anime({
+            targets: ".deco-diamond",
+            opacity: [0, 0.14],
+            translateY: function () {
+              return [anime.random(-6, 6), anime.random(-18, 18)];
+            },
+            translateX: function () {
+              return [0, anime.random(-8, 8)];
+            },
+            duration: function () {
+              return anime.random(3800, 7500);
+            },
+            delay: function () {
+              return anime.random(0, 2500);
+            },
+            direction: "alternate",
+            loop: true,
+            easing: "easeInOutSine",
+          });
+        })();
+
+        // ============================================================
+        // 11. CARD HOVER GLOW
+        // ============================================================
+        (function () {
+          document
+            .querySelectorAll(".card,.stat-card,.obs-card,.pillar,.sub,.phase,.outcome")
+            .forEach(function (el) {
+              el.addEventListener("mouseenter", function () {
+                anime({
+                  targets: el,
+                  boxShadow: ["0 0 0 rgba(212,175,55,0)", "0 8px 30px rgba(212,175,55,0.13)"],
+                  duration: 320,
+                  easing: "easeOutQuad",
+                });
+              });
+              el.addEventListener("mouseleave", function () {
+                anime({
+                  targets: el,
+                  boxShadow: ["0 8px 30px rgba(212,175,55,0.13)", "0 0 0 rgba(212,175,55,0)"],
+                  duration: 380,
+                  easing: "easeOutQuad",
+                });
+              });
+            });
+        })();
+
+        // ============================================================
+        // 12. INIT — fire first slide
+        // ============================================================
+        updateUI();
+        goToSlide(0, true);
+      }); // end DOMContentLoaded
+    </script>
+  </body>
+</html>
