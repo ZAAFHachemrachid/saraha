@@ -2574,73 +2574,6 @@
       </a>
     </section>
 
-    <div class="divider" aria-hidden="true"></div>
-
-    <!-- ============================================================
-     01.5 · DRONE 3D
-============================================================ -->
-    <section id="drone3d" data-num="01.5" data-name="Modèle 3D">
-      <div class="container">
-        <div class="section-head">
-          <p class="eyebrow reveal">Aperçu interactif</p>
-          <h2 class="title reveal" data-delay="1">
-            <em class="gold">Modèle 3D</em> de la plateforme.
-          </h2>
-          <p class="lede reveal" data-delay="2">
-            Plateforme aérienne robotisée à architecture modulaire X8 quadrirotor coaxial.
-          </p>
-        </div>
-
-        <div class="reveal" data-delay="3">
-          <div id="drone-stage">
-            <canvas id="drone-canvas"></canvas>
-
-            <!-- Engineering HUD overlay -->
-            <div class="drone-overlay">
-              <div class="corner tl"></div>
-              <div class="corner tr"></div>
-              <div class="corner bl"></div>
-              <div class="corner br"></div>
-            </div>
-
-            <div class="drone-readout drone-readout-tl">
-              <div><span class="l-label">UNIT</span> &nbsp; <span class="l-val">QUAD-X8-COAX-V0</span></div>
-              <div><span class="l-label">MODE</span> &nbsp; <span class="l-val">TETHERED · 30 m</span></div>
-            </div>
-
-            <div class="drone-readout drone-readout-tr">
-              <div><span class="l-label">MTOW</span> &nbsp; <span class="l-val">35.0 kg</span></div>
-              <div><span class="l-label">ROTORS</span> &nbsp; <span class="l-val">8 × Ø610</span></div>
-            </div>
-
-            <div class="drone-readout drone-readout-bl">
-              <div class="axis-row"><span>θ_AZ</span> <span class="l-val" data-readout="theta">0.0°</span></div>
-              <div class="axis-row"><span>φ_EL</span> <span class="l-val" data-readout="phi">0.0°</span></div>
-              <div class="axis-row"><span>RANGE</span> <span class="l-val" data-readout="zoom">11.0m</span></div>
-            </div>
-
-            <div class="drone-readout drone-readout-br">
-              <div><span class="l-label">SOLIDWORKS</span> &nbsp; <span class="l-val">Rev. 2025-05</span></div>
-              <div><span class="l-label">RENDER</span> &nbsp; <span class="l-val">WebGL · 360°</span></div>
-            </div>
-
-            <div class="drone-controls">
-              <button id="drone-btn-auto" class="active">Auto</button>
-              <button id="drone-btn-x">Axe X</button>
-              <button id="drone-btn-y">Axe Y</button>
-              <button id="drone-btn-z">Axe Z</button>
-              <button id="drone-btn-top">Top</button>
-              <button id="drone-btn-reset">Reset</button>
-            </div>
-          </div>
-          <p class="body" style="margin-top: 1rem; text-align: center;">
-            <strong>Vue 360°</strong> — Cliquer-glisser pour pivoter · Molette pour zoomer
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <div class="divider" aria-hidden="true"></div>
 
     <!-- ============================================================
      02 · OBSERVATION
@@ -3302,18 +3235,6 @@
             </p>
           </div>
         </div>
-
-        <!-- Images: 1-copie.jpeg + 25.jpeg -->
-        <div class="fea-images" id="fea-images">
-          <div class="img-wrap">
-            <img src="1-copie.jpeg" alt="Vue conception drone" loading="lazy" />
-            <div class="img-label">Vue conception · CAO</div>
-          </div>
-          <div class="img-wrap">
-            <img src="25.jpeg" alt="Simulation FEA" loading="lazy" />
-            <div class="img-label">Simulation · von Mises</div>
-          </div>
-        </div>
       </div>
     </section>
 
@@ -3433,6 +3354,72 @@
           Tous les composants se sont assemblés sans retouche, la chaîne CAO·FAO·CNC est validée en
           contexte académique.
         </p>
+      </div>
+    </section>
+
+    <div class="divider" aria-hidden="true"></div>
+
+    <!-- ============================================================
+     11.5 · DRONE 3D
+============================================================ -->
+    <section id="drone3d" data-num="11.5" data-name="Modèle 3D">
+      <div class="container">
+        <div class="section-head">
+          <p class="eyebrow reveal">Aperçu interactif</p>
+          <h2 class="title reveal" data-delay="1">
+            <em class="gold">Modèle 3D</em> de la plateforme.
+          </h2>
+          <p class="lede reveal" data-delay="2">
+            Plateforme aérienne robotisée à architecture modulaire X8 quadrirotor coaxial.
+          </p>
+        </div>
+
+        <div class="reveal" data-delay="3">
+          <div id="drone-stage">
+            <canvas id="drone-canvas"></canvas>
+
+            <!-- Engineering HUD overlay -->
+            <div class="drone-overlay">
+              <div class="corner tl"></div>
+              <div class="corner tr"></div>
+              <div class="corner bl"></div>
+              <div class="corner br"></div>
+            </div>
+
+            <div class="drone-readout drone-readout-tl">
+              <div><span class="l-label">UNIT</span> &nbsp; <span class="l-val">QUAD-X8-COAX-V0</span></div>
+              <div><span class="l-label">MODE</span> &nbsp; <span class="l-val">TETHERED · 30 m</span></div>
+            </div>
+
+            <div class="drone-readout drone-readout-tr">
+              <div><span class="l-label">MTOW</span> &nbsp; <span class="l-val">35.0 kg</span></div>
+              <div><span class="l-label">ROTORS</span> &nbsp; <span class="l-val">8 × Ø610</span></div>
+            </div>
+
+            <div class="drone-readout drone-readout-bl">
+              <div class="axis-row"><span>θ_AZ</span> <span class="l-val" data-readout="theta">0.0°</span></div>
+              <div class="axis-row"><span>φ_EL</span> <span class="l-val" data-readout="phi">0.0°</span></div>
+              <div class="axis-row"><span>RANGE</span> <span class="l-val" data-readout="zoom">11.0m</span></div>
+            </div>
+
+            <div class="drone-readout drone-readout-br">
+              <div><span class="l-label">SOLIDWORKS</span> &nbsp; <span class="l-val">Rev. 2025-05</span></div>
+              <div><span class="l-label">RENDER</span> &nbsp; <span class="l-val">WebGL · 360°</span></div>
+            </div>
+
+            <div class="drone-controls">
+              <button id="drone-btn-auto" class="active">Auto</button>
+              <button id="drone-btn-x">Axe X</button>
+              <button id="drone-btn-y">Axe Y</button>
+              <button id="drone-btn-z">Axe Z</button>
+              <button id="drone-btn-top">Top</button>
+              <button id="drone-btn-reset">Reset</button>
+            </div>
+          </div>
+          <p class="body" style="margin-top: 1rem; text-align: center;">
+            <strong>Vue 360°</strong> — Cliquer-glisser pour pivoter · Molette pour zoomer
+          </p>
+        </div>
       </div>
     </section>
 
